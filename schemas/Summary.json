@@ -1,0 +1,139 @@
+{
+  "$defs": {
+    "Claim": {
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "testimony_claim",
+            "argument",
+            "procedural_fact",
+            "official_action",
+            "uncertainty"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "cue_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Cue Ids",
+          "type": "array"
+        },
+        "metadata_refs": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Metadata Refs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "text",
+        "kind",
+        "cue_ids"
+      ],
+      "title": "Claim",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "summary_key": {
+      "title": "Summary Key",
+      "type": "string"
+    },
+    "proceeding_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Proceeding Key"
+    },
+    "recording_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Recording Key"
+    },
+    "transcript_revision": {
+      "title": "Transcript Revision",
+      "type": "string"
+    },
+    "context_revision": {
+      "title": "Context Revision",
+      "type": "string"
+    },
+    "prompt_version": {
+      "title": "Prompt Version",
+      "type": "string"
+    },
+    "model": {
+      "title": "Model",
+      "type": "string"
+    },
+    "claims": {
+      "items": {
+        "$ref": "#/$defs/Claim"
+      },
+      "title": "Claims",
+      "type": "array"
+    },
+    "uncertainties": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Uncertainties",
+      "type": "array"
+    },
+    "review_status": {
+      "enum": [
+        "not_reviewed",
+        "approved",
+        "rejected",
+        "revoked"
+      ],
+      "title": "Review Status",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "summary_key",
+    "transcript_revision",
+    "context_revision",
+    "prompt_version",
+    "model",
+    "claims",
+    "uncertainties",
+    "review_status",
+    "created_at"
+  ],
+  "title": "Summary",
+  "type": "object"
+}

@@ -1,0 +1,5 @@
+# Reduced collector observations
+
+`metadata.jsonl` contains selected HTTP observations from the private collector v3 archives. Rows 1–4 come from `history.zip` and rows 5–15 from `live-2026-12-15.zip`. Each line preserves the collector label, observation timestamp, method, sanitized request URL, request body and status. The response is embedded under `data`.
+
+The historical subset keeps Senate meeting 1514 and both recordings. The live subset keeps config, catalog entries for General Government, the four distinct item video states, official link 5346 before and after assignment, meetings 100 and 101, and canceled meeting 88. The catalog changes overnight. Duplicate observations and unrelated rows were removed. The response projections omit pagination totals, markers, images, membership and contact details, headers and signed query parameters. Do not infer population counts from reduced arrays. Synthetic errors, replacements, pagination and retry cases are constructed separately in tests.

@@ -1,0 +1,141 @@
+{
+  "$defs": {
+    "PublicEntry": {
+      "properties": {
+        "start_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Start Ms"
+        },
+        "end_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "End Ms"
+        },
+        "proceeding_key": {
+          "title": "Proceeding Key",
+          "type": "string"
+        },
+        "meeting_key": {
+          "title": "Meeting Key",
+          "type": "string"
+        },
+        "recording_key": {
+          "title": "Recording Key",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "association_status": {
+          "enum": [
+            "official",
+            "reviewed"
+          ],
+          "title": "Association Status",
+          "type": "string"
+        },
+        "alignment_status": {
+          "enum": [
+            "verified",
+            "estimated",
+            "uncertain",
+            "unavailable"
+          ],
+          "title": "Alignment Status",
+          "type": "string"
+        },
+        "manifest_path": {
+          "title": "Manifest Path",
+          "type": "string"
+        },
+        "summary_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Summary Path"
+        },
+        "source_video_url": {
+          "format": "uri",
+          "maxLength": 2083,
+          "minLength": 1,
+          "title": "Source Video Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start_ms",
+        "end_ms",
+        "proceeding_key",
+        "meeting_key",
+        "recording_key",
+        "kind",
+        "association_status",
+        "alignment_status",
+        "manifest_path",
+        "summary_path",
+        "source_video_url"
+      ],
+      "title": "PublicEntry",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "session_id": {
+      "exclusiveMinimum": 0,
+      "title": "Session Id",
+      "type": "integer"
+    },
+    "bill_id": {
+      "exclusiveMinimum": 0,
+      "title": "Bill Id",
+      "type": "integer"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+    },
+    "proceedings": {
+      "items": {
+        "$ref": "#/$defs/PublicEntry"
+      },
+      "title": "Proceedings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "session_id",
+    "bill_id",
+    "updated_at",
+    "proceedings"
+  ],
+  "title": "BillIndex",
+  "type": "object"
+}

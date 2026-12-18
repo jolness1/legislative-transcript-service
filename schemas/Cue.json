@@ -1,0 +1,184 @@
+{
+  "$defs": {
+    "SourceRef": {
+      "properties": {
+        "identifier": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Identifier"
+        },
+        "settings": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Settings"
+        },
+        "local_start_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Local Start Ms"
+        },
+        "local_end_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Local End Ms"
+        },
+        "blob_sha256": {
+          "title": "Blob Sha256",
+          "type": "string"
+        },
+        "segment_sequence": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Segment Sequence"
+        },
+        "cue_index": {
+          "minimum": 0,
+          "title": "Cue Index",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "blob_sha256",
+        "cue_index"
+      ],
+      "title": "SourceRef",
+      "type": "object"
+    },
+    "Speaker": {
+      "properties": {
+        "cluster_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cluster Id"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "attribution_status": {
+          "title": "Attribution Status",
+          "type": "string"
+        },
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "cluster_id",
+        "name",
+        "attribution_status",
+        "method",
+        "evidence"
+      ],
+      "title": "Speaker",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "start_ms": {
+      "minimum": 0,
+      "title": "Start Ms",
+      "type": "integer"
+    },
+    "end_ms": {
+      "minimum": 0,
+      "title": "End Ms",
+      "type": "integer"
+    },
+    "cue_id": {
+      "title": "Cue Id",
+      "type": "string"
+    },
+    "text": {
+      "title": "Text",
+      "type": "string"
+    },
+    "speaker": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Speaker"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "source_refs": {
+      "items": {
+        "$ref": "#/$defs/SourceRef"
+      },
+      "minItems": 1,
+      "title": "Source Refs",
+      "type": "array"
+    }
+  },
+  "required": [
+    "start_ms",
+    "end_ms",
+    "cue_id",
+    "text",
+    "speaker",
+    "source_refs"
+  ],
+  "title": "Cue",
+  "type": "object"
+}

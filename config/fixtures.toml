@@ -1,0 +1,4 @@
+environment = "fixtures"
+session_id = 3
+pre_session_start = 2026-12-14
+nonstanding_codes = ["IBC-A", "IBC-B", "IBC-C", "IBC-D", "IBC-E", "IBC-F"]

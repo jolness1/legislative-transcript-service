@@ -1,0 +1,121 @@
+{
+  "$defs": {
+    "BillRef": {
+      "properties": {
+        "session_id": {
+          "exclusiveMinimum": 0,
+          "title": "Session Id",
+          "type": "integer"
+        },
+        "bill_id": {
+          "exclusiveMinimum": 0,
+          "title": "Bill Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "session_id",
+        "bill_id"
+      ],
+      "title": "BillRef",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "start_ms": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Start Ms"
+    },
+    "end_ms": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "End Ms"
+    },
+    "proceeding_key": {
+      "title": "Proceeding Key",
+      "type": "string"
+    },
+    "meeting_key": {
+      "title": "Meeting Key",
+      "type": "string"
+    },
+    "recording_key": {
+      "title": "Recording Key",
+      "type": "string"
+    },
+    "kind": {
+      "title": "Kind",
+      "type": "string"
+    },
+    "association_status": {
+      "enum": [
+        "scheduled_only",
+        "inferred",
+        "official",
+        "reviewed",
+        "rejected",
+        "unknown"
+      ],
+      "title": "Association Status",
+      "type": "string"
+    },
+    "alignment_status": {
+      "enum": [
+        "verified",
+        "estimated",
+        "uncertain",
+        "unavailable"
+      ],
+      "title": "Alignment Status",
+      "type": "string"
+    },
+    "bill_refs": {
+      "items": {
+        "$ref": "#/$defs/BillRef"
+      },
+      "title": "Bill Refs",
+      "type": "array"
+    },
+    "evidence": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence",
+      "type": "array"
+    },
+    "transcript_revision": {
+      "title": "Transcript Revision",
+      "type": "string"
+    }
+  },
+  "required": [
+    "start_ms",
+    "end_ms",
+    "proceeding_key",
+    "meeting_key",
+    "recording_key",
+    "kind",
+    "association_status",
+    "alignment_status",
+    "bill_refs",
+    "evidence",
+    "transcript_revision"
+  ],
+  "title": "Proceeding",
+  "type": "object"
+}

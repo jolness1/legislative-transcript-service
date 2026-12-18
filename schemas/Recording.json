@@ -1,0 +1,99 @@
+{
+  "properties": {
+    "recording_key": {
+      "title": "Recording Key",
+      "type": "string"
+    },
+    "meeting_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Meeting Key"
+    },
+    "asset_uuid": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Asset Uuid"
+    },
+    "stream_item_uuid": {
+      "format": "uuid",
+      "title": "Stream Item Uuid",
+      "type": "string"
+    },
+    "source_video_url": {
+      "format": "uri",
+      "maxLength": 2083,
+      "minLength": 1,
+      "title": "Source Video Url",
+      "type": "string"
+    },
+    "duration_ms": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Duration Ms"
+    },
+    "archive_status": {
+      "enum": [
+        "scheduled",
+        "live",
+        "end_candidate",
+        "archive_pending",
+        "archive_listed",
+        "excluded",
+        "needs_review",
+        "unavailable",
+        "unknown"
+      ],
+      "title": "Archive Status",
+      "type": "string"
+    },
+    "caption_status": {
+      "enum": [
+        "pending",
+        "complete",
+        "partial",
+        "unavailable",
+        "failed"
+      ],
+      "title": "Caption Status",
+      "type": "string"
+    },
+    "observed_at": {
+      "format": "date-time",
+      "title": "Observed At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "recording_key",
+    "meeting_key",
+    "asset_uuid",
+    "stream_item_uuid",
+    "source_video_url",
+    "duration_ms",
+    "archive_status",
+    "caption_status",
+    "observed_at"
+  ],
+  "title": "Recording",
+  "type": "object"
+}

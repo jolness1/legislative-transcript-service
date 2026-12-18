@@ -1,0 +1,143 @@
+{
+  "$defs": {
+    "BillRef": {
+      "properties": {
+        "session_id": {
+          "exclusiveMinimum": 0,
+          "title": "Session Id",
+          "type": "integer"
+        },
+        "bill_id": {
+          "exclusiveMinimum": 0,
+          "title": "Bill Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "session_id",
+        "bill_id"
+      ],
+      "title": "BillRef",
+      "type": "object"
+    },
+    "Offset": {
+      "properties": {
+        "offset_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Offset Ms"
+        },
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "offset_ms",
+        "method",
+        "evidence"
+      ],
+      "title": "Offset",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "event_key": {
+      "title": "Event Key",
+      "type": "string"
+    },
+    "recording_key": {
+      "title": "Recording Key",
+      "type": "string"
+    },
+    "official_marker_id": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Official Marker Id"
+    },
+    "raw_wall_time": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Raw Wall Time"
+    },
+    "type": {
+      "title": "Type",
+      "type": "string"
+    },
+    "label": {
+      "title": "Label",
+      "type": "string"
+    },
+    "bill_refs": {
+      "items": {
+        "$ref": "#/$defs/BillRef"
+      },
+      "title": "Bill Refs",
+      "type": "array"
+    },
+    "candidate_offsets": {
+      "items": {
+        "$ref": "#/$defs/Offset"
+      },
+      "title": "Candidate Offsets",
+      "type": "array"
+    },
+    "alignment_status": {
+      "enum": [
+        "verified",
+        "estimated",
+        "uncertain",
+        "unavailable"
+      ],
+      "title": "Alignment Status",
+      "type": "string"
+    },
+    "evidence": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence",
+      "type": "array"
+    }
+  },
+  "required": [
+    "event_key",
+    "recording_key",
+    "official_marker_id",
+    "raw_wall_time",
+    "type",
+    "label",
+    "bill_refs",
+    "candidate_offsets",
+    "alignment_status",
+    "evidence"
+  ],
+  "title": "Event",
+  "type": "object"
+}
