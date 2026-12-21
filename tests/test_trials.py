@@ -1,0 +1,180 @@
+import json
+from dataclasses import replace
+from decimal import Decimal
+
+import httpx
+import pytest
+
+from meeting_media.asr import PROVIDERS, Input, normalize, plan
+from meeting_media.store import digest
+from meeting_media.trials import execute, total
+
+
+@pytest.fixture
+def audio(tmp_path, monkeypatch):
+    for n in PROVIDERS:
+        monkeypatch.setenv(n.upper() + "_API_KEY", "mock")
+    p = tmp_path / "fixture.m4a"
+    p.write_bytes(b"sample bytes")
+    return Input("asset", "full", p, digest(p.read_bytes()), 125000, 90000, 1)
+
+
+def submit(audio, providers, handler, **kwargs):
+    flags = {"budget": Decimal(2), "confirmed": True, "execute": True, "poll_seconds": 2} | kwargs
+    return execute(
+        audio.path.parent, [audio], providers, transport=httpx.MockTransport(handler), **flags
+    )
+
+
+def test_same_audio_and_no_duplicate(audio):
+    calls = []
+
+    def handler(r):
+        calls.append(r.url.path)
+        if r.url.path.endswith("upload"):
+            assert r.content == audio.path.read_bytes()
+            return httpx.Response(200, json={"upload_url": "https://example.org/audio"})
+        if r.url.path.endswith("transcript"):
+            body = json.loads(r.content)
+            assert (
+                body["speech_models"] == ["assemblyai-stt-3-7"]
+                and body["disfluencies"]
+                and body["speaker_labels"]
+            )
+            return httpx.Response(200, json={"id": "abc"})
+        if r.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "status": "completed",
+                    "words": [{"text": "um", "start": 100, "end": 500, "speaker": "A"}],
+                },
+            )
+        if r.url.host == "api.elevenlabs.io":
+            assert (
+                b"scribe_v3" in r.content
+                and b"no_verbatim" in r.content
+                and audio.path.read_bytes() in r.content
+            )
+            return httpx.Response(
+                200,
+                json={
+                    "words": [
+                        {
+                            "type": "word",
+                            "start": 0.1,
+                            "end": 0.5,
+                            "text": "um",
+                            "speaker_id": "speaker_0",
+                        },
+                        {"type": "audio_event", "start": 1, "end": 2, "text": "music"},
+                    ]
+                },
+            )
+        assert (
+            r.url.params["diarize_model"] == "v2"
+            and r.url.params["model"] == "nova-3"
+            and r.content == audio.path.read_bytes()
+        )
+        return httpx.Response(
+            200,
+            json={
+                "results": {
+                    "channels": [
+                        {
+                            "alternatives": [
+                                {
+                                    "words": [
+                                        {
+                                            "word": "um",
+                                            "start": 0.1,
+                                            "end": 0.5,
+                                            "speaker": 0,
+                                            "speaker_confidence": 0.8,
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            },
+        )
+
+    rows = submit(audio, list(PROVIDERS), handler)
+    assert [r["state"] for r in rows] == ["complete"] * 3
+    assert submit(audio, list(PROVIDERS), handler) == rows
+    assert len(calls) == 5
+    labels = set()
+    for row in rows:
+        folder = audio.path.parent / "runs" / row["job"]
+        assert digest((folder / (row["raw_hash"] + ".json")).read_bytes()) == row["raw_hash"]
+        result = json.loads((folder / "normalized.json").read_bytes())
+        assert result["units"][0]["start_ms"] == 125100
+        labels.add(result["units"][0]["cluster"])
+        assert result["request"]["audio_hash"] == audio.audio_hash
+        assert "00:02:05.100" in (folder / "review.vtt").read_text()
+    assert len(labels) == 3
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        {"confirmed": False},
+        {"execute": False},
+        {"budget": Decimal("NaN")},
+        {"budget": Decimal("0.01")},
+    ],
+)
+def test_guard(audio, flags):
+    with pytest.raises(ValueError):
+        submit(audio, list(PROVIDERS), lambda r: pytest.fail(), **flags)
+
+
+def test_no_key_or_invalid_input(audio, monkeypatch):
+    monkeypatch.delenv("ELEVENLABS_API_KEY")
+    with pytest.raises(ValueError, match="credentials"):
+        submit(audio, list(PROVIDERS), lambda r: pytest.fail())
+    with pytest.raises(ValueError):
+        plan(replace(audio, duration_ms=40000000), "assemblyai")
+    assert total([plan(audio, n) for n in PROVIDERS]) >= Decimal("0.021")
+
+
+@pytest.mark.parametrize(
+    ("error", "state"), [(429, "failed"), (500, "uncertain"), (0, "uncertain"), (200, "partial")]
+)
+def test_no_resubmission(audio, error, state):
+    def handler(request):
+        if not error:
+            raise httpx.ReadTimeout("ambiguous")
+        return httpx.Response(error, json={"words": []})
+
+    assert submit(audio, ["elevenlabs"], handler)[0]["state"] == state
+    assert submit(audio, ["elevenlabs"], lambda r: pytest.fail())[0]["state"] == state
+
+
+def test_poll_restart(audio):
+    def handler(request):
+        if request.method == "GET":
+            return httpx.Response(503)
+        return httpx.Response(200, json={"upload_url": "mock", "id": "xyz"})
+
+    assert submit(audio, ["assemblyai"], handler)[0]["state"] == "pending"
+
+    def resume(request):
+        assert request.method == "GET" and request.url.path.endswith("xyz")
+        return httpx.Response(
+            200,
+            json={
+                "status": "completed",
+                "utterances": [{"text": "Hello", "start": 0, "end": 1000}],
+            },
+        )
+
+    assert submit(audio, ["assemblyai"], resume)[0]["state"] == "complete"
+
+
+def test_invalid_timing(audio):
+    info = plan(audio, "elevenlabs")
+    with pytest.raises(ValueError):
+        normalize(info, json.dumps({"words": [{"start": 0.3, "end": 0.2, "text": "test"}]}))

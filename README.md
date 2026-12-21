@@ -176,3 +176,32 @@ uv run --locked meeting-media audio worksheet --targets judiciary
 Inventory and plan are offline. The fixed private selections are `judiciary,senate,house,agriculture,government,resources`. Select one or a comma-separated subset. Judiciary is the owner-selected January 10 exception, meeting 97. Its official HB 121 marker and brief recess correspond to 00:02:05 and 03:22:03 using the first marker clock. Acquisition checks public schedule, link and item identity before downloading the entire archive. The owner-selected hearing is a separate benchmark interval.
 
 Historical and interim artifacts live separately in ignored `.state/benchmark/` directories. One acquisition at a time shares the existing eight GET/s ceiling across four download slots. Limit per invocation is 12 GiB of media and 90 minutes of network time. Resume by repeating the command. Cached audio requires matching playlist, initialization and first segment hashes plus matching local hashes and segment identity. For possible upstream replacements behind unchanged playlists use `--fresh` to re-fetch every segment. No live room streams, encrypted playlists, byte ranges, multi-map or discontinuous media. Single-track fragmented MP4 and MPEG-TS are supported. Incompatible streams fail without advancing the current manifest. AAC is remuxed, other supported codecs are converted to FLAC. Open the printed alignment worksheet locally and check matching sounds in the video and audio at three positions. Keep timing estimated until reviewed.
+
+### Private provider trials
+
+Prepare verified audio first. These two commands are local and need no provider keys.
+
+```sh
+uv run --locked meeting-media benchmark prepare --targets judiciary --mode short
+uv run --locked meeting-media benchmark plan --targets judiciary --mode short
+```
+
+Modes are `short` (90-second FLAC clips), `hearing` (Judiciary only, 125,000 through 12,123,000 ms end-exclusive) and `whole` (original complete extracted file). The same bytes are supplied to each selected provider, with no prompts, name matching or vocabulary add-ons. Each clip retains its original start time. Short trial labels cannot establish consistency across separate requests. Use hearing or whole for long-context tests.
+
+Planning rates checked December 21, 2026. Confirm account-specific limits, retention, data use, credits, plan minimums and available concurrency before any paid run. The service submits serially. Estimates include diarization, count every requested second per channel, assume no discounts or free credits and exclude subscription charges and taxes. The local guard is per invocation, not a hard vendor cap. Unknown billed totals remain null. A repeated command includes prior jobs in its preflight estimate but never repeats their POSTs.
+
+| Local provider and model | Planning USD per audio hour | Constraints and sources |
+|---|---:|---|
+| assemblyai / assemblyai-stt-3-7 | 0.23 | [Batch plus speaker labels](https://www.assemblyai.com/pricing), [automatic speaker count](https://www.assemblyai.com/docs/pre-recorded-audio/label-speakers), 2.2 GB upload, 10 hours |
+| elevenlabs / scribe_v3 | 0.20 | [API price](https://elevenlabs.io/pricing/api), [automatic, up to 32 speakers](https://elevenlabs.io/docs/api-reference/speech-to-text/convert), local 3 GB and 10 hours |
+| deepgram / nova-3 | 0.41 | [Allowance based on displayed promotional English rate and diarization](https://deepgram.com/pricing), not a confirmed batch quote. [Batch v2 diarizer](https://developers.deepgram.com/docs/diarization), [2 GB and 10-minute processing timeout](https://developers.deepgram.com/docs/pre-recorded-audio), local 10-hour input cap |
+
+All three adapters accept mono or stereo as a single recording. No speaker range is forced. No universal speaker ceiling was established for AssemblyAI or Deepgram batch. Use of a model family does not guarantee a fixed backend build. The raw response retains vendor metadata. See the model and settings in the dry run.
+
+**Owner only, after reviewing the plan.** Supply the selected keys privately through ASSEMBLYAI_API_KEY, ELEVENLABS_API_KEY and DEEPGRAM_API_KEY. Set BENCHMARK_USD to your chosen maximum estimated spend. Never put API keys in arguments. Omitting `--execute` prints the plan.
+
+```sh
+uv run --locked meeting-media benchmark run --targets judiciary --mode short --providers assemblyai,elevenlabs,deepgram --execute --confirm-account-limits --max-estimated-usd "${BENCHMARK_USD:?Set your estimated budget first}"
+```
+
+The private jobs.sqlite ledger records intent before upload. Pending AssemblyAI jobs resume polling with the same command. Synchronous timeouts, crashes during submission and ambiguous acknowledgments require dashboard reconciliation. Failed, uncertain and partial jobs stop new submissions. Never clear the ledger to retry. Retain raw responses privately under runs/JOB, alongside normalized JSON, text and recording-relative VTT. Register known charges with `uv run --locked meeting-media benchmark billing JOB USD`. Neither ASR output nor inferred names change existing transcript revisions.
