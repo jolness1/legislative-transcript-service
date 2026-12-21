@@ -205,3 +205,59 @@ uv run --locked meeting-media benchmark run --targets judiciary --mode short --p
 ```
 
 The private jobs.sqlite ledger records intent before upload. Pending AssemblyAI jobs resume polling with the same command. Synchronous timeouts, crashes during submission and ambiguous acknowledgments require dashboard reconciliation. Failed, uncertain and partial jobs stop new submissions. Never clear the ledger to retry. Retain raw responses privately under runs/JOB, alongside normalized JSON, text and recording-relative VTT. Register known charges with `uv run --locked meeting-media benchmark billing JOB USD`. Neither ASR output nor inferred names change existing transcript revisions.
+
+### Checkpoint 1 runbook
+
+Use the default development config. Start with the ten short clips. Seven cover the crowded Judiciary hearing including its opening and close. Three cover the Senate passages identified in the caption review (SB 63, SB 208 and SB 236). The ten clips total 15 minutes per provider. The separate hearing test covers 3:19:58 per provider. The complete Judiciary archive includes additional business. The hearing's distinct speaker count is unverified.
+
+```sh
+export PATH="$PWD/.bootstrap/bin:$PATH"
+uv sync --locked --python 3.13
+uv run --locked meeting-media benchmark inventory
+uv run --locked meeting-media benchmark workflow --targets judiciary,senate --mode short --acquire-missing
+uv run --locked meeting-media benchmark workflow --targets judiciary --mode hearing
+```
+
+Only `--acquire-missing` allows workflow to fetch missing state archives. Omit it for offline use after acquisition. Run `audio acquire` to revalidate against the state. The workflow prints selected metadata, sample hashes, alignment pages, itemized estimates, and absolute paths for the worksheet, reports and diagnostic ZIP. In a preview the job table shows current status. The comparison page initially contains only available captions. Check audio alignment first. Wait for the selected providers to finish before annotating the comparison.
+
+**Paid short trial, owner authorization required.** Check account terms, set the three keys privately and choose BENCHMARK_USD as described above. This command submits the selected audio to external services and generates the comparison. Reduce the provider list consistently across all steps if needed.
+
+```sh
+uv run --locked meeting-media benchmark workflow --targets judiciary,senate --mode short --providers assemblyai,elevenlabs,deepgram --execute --confirm-account-limits --max-estimated-usd "${BENCHMARK_USD:?Set your estimated budget first}"
+```
+
+Open the printed review.html in a local browser. Listen before using a draft. Use recording-relative milliseconds throughout, including in extracted clips. Correct every word and speaker change, assign a consistent anonymous human ID within each recording and mark uncertain speakers with ?. Mark each window Speech, No speech, Exclude with a reason, or Pending. Mark unintelligible spans using the special line shown on the page. For each applicable critical field mark the worst outcome in the window. Count completely missed clauses and invented passages manually. Save annotations.json and use Resume to continue. Candidate letters are shuffled per window. Keep mapping.json private until review ends. The worksheet rejects changed candidates or offsets. Keep the original annotations file as the private reference.
+
+```sh
+uv run --locked meeting-media benchmark review --targets judiciary,senate --mode short
+uv run --locked meeting-media benchmark report --targets judiciary,senate --mode short --annotations "$HOME/Downloads/annotations.json"
+```
+
+Compare report.md and report.json under .state/benchmark/comparisons. The preview has no human scores. Annotated output uses a separate directory keyed by the annotation hash. Inspect every material error. Treat a whole missed substantive sentence in the challenge set as a reason to hold. Prioritize deletions, critical fields and speaker merges ahead of speed and cost. Avoid ranking providers on unequal samples. Only diagnostics.zip is prepared for sharing. It contains selected IDs, hashes, model settings, numeric results, costs and job timing. Keep the other files private.
+
+**Long trials require a new decision after short review.** Preview the hearing separately with the command above. For an approved long comparison replace `--targets judiciary,senate --mode short` in the paid and report commands with `--targets judiciary --mode hearing` and set a fresh budget. For a multi-room test, first preview selected full archives, for example with the following command after approving those source selections.
+
+```sh
+uv run --locked meeting-media benchmark workflow --targets government,resources --mode whole --acquire-missing
+```
+
+Use the same targets and mode for a separately budgeted paid run. The queue is serial. Use one invocation with all selected rooms ready locally to measure the backlog. Avoid simultaneous downloads. Historical acquisitions measure local readiness from acquisition start, leaving any delay between adjournment and archive appearance unknown. Transfer includes segment checks. Assembly includes final FFmpeg validation. Synchronous submit time includes upload and inference. Poll-based queue and inference times depend on observed transitions. Missing measurements remain null. Job wall time can include a pause before resuming.
+
+#### How to read scores
+
+- Short clips are targeted challenges. Hearing and whole runs reuse applicable challenges and add five non-overlapping random 60-second windows per input. The default seed is 42. Keep the same seed throughout a comparison. Include quiet or noisy windows in review. The small sample cannot establish population accuracy.
+- Score each word, utterance or caption cue by onset in a half-open interval. Ignore onsets in marked inaudible spans. Inspect boundary effects, especially for delayed captions or utterance-only timing. CC is an optional diagnostic even when its file is complete. Speech coverage is unknown until listening.
+- Case-fold, drop apostrophes and split on punctuation. No numeric equivalence rules. WER uses total substitutions, deletions and insertions divided by reference words. Deletion rate uses deletions alone. Silence has undefined standalone WER and its insertions contribute to the pooled edit count. JSON includes per-window edit positions and tokens, field counts, exclusions and sample sizes.
+- Each job has its own label space. Compare sampled turn IDs against the cluster with most time overlap. Pair precision measures false merges through its complement. Split rate uses assigned same-person pairs. Recall also penalizes missing labels. Short turns last at most two seconds. Retention requires overlapping output, correct attribution requires the optimal overlap mapping. Timestamp error uses the absolute difference between human onset and first overlapping unit. These are proxies.
+- Only fully labeled samples without gaps or unknown speakers get DER and minimum-permutation concatenated WER. DER uses active word or utterance spans, zero collar and includes overlap. Pauses inside human intervals can count as misses. Anonymous runs abstain on all names. Named precision is undefined and recall is zero only when verified reference turns exist. Names spoken in the text are scored separately.
+- Report long-run label counts against a human estimate across the same interval. Never add short-clip label counts to infer distinct people. Check for forced merges above a provider limit.
+
+Reproduce the offline checks with the following commands.
+
+```sh
+uv run --locked ruff check src tests
+uv run --locked ruff format --check src tests
+uv run --locked mypy src --check-untyped-defs
+uv run --locked pytest -q
+git diff --check
+```

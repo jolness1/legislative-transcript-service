@@ -1,6 +1,7 @@
 import asyncio
 import json
 import subprocess
+from pathlib import Path
 
 import httpx
 import typer
@@ -154,3 +155,94 @@ def billing(job: str, actual_usd: str):
             "UPDATE trials SET actual_usd=? WHERE job=?", (str(amount), job)
         ).rowcount:
             raise typer.BadParameter("unknown job")
+
+
+def compare(targets, mode, providers, seed, annotations=None, review_only=False):
+    from .comparison import dataset, review
+    from .report import report
+    from .targets import ROOT
+
+    try:
+        data = dataset(ROOT, inputs(targets, mode), mode, vendors(providers), seed)
+        if review_only:
+            typer.echo(review(ROOT, data).resolve())
+        else:
+            dest = report(ROOT, data, json.loads(annotations.read_bytes()) if annotations else None)
+            typer.echo((dest.parent / "review.html").resolve())
+            for file in ("report.md", "report.json", "diagnostics.zip"):
+                typer.echo((dest / file).resolve())
+    except (Missing, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise typer.BadParameter(f"Check inputs and annotations: {exc}") from None
+
+
+@benchmark.command("review")
+def worksheet(
+    targets: str = "judiciary",
+    mode: str = "short",
+    providers: str = "assemblyai,elevenlabs,deepgram",
+    seed: int = 42,
+):
+    """Build a private listening worksheet for the exact local candidates."""
+    compare(targets, mode, providers, seed, review_only=True)
+
+
+@benchmark.command("report")
+def summary(
+    targets: str = "judiciary",
+    mode: str = "short",
+    providers: str = "assemblyai,elevenlabs,deepgram",
+    seed: int = 42,
+    annotations: Path | None = None,
+):
+    """Build a local comparison and sanitized diagnostic ZIP, or preview without scoring."""
+    compare(targets, mode, providers, seed, annotations)
+
+
+@benchmark.command()
+def workflow(
+    ctx: typer.Context,
+    targets: str = "judiciary",
+    mode: str = "short",
+    providers: str | None = None,
+    seed: int = 42,
+    annotations: Path | None = None,
+    acquire_missing: bool = False,
+    execute: bool = False,
+    confirm_account_limits: bool = False,
+    max_estimated_usd: str = "0",
+):
+    """Prepare, plan and review locally. Acquisition and paid execution require separate flags."""
+    from .audio import source
+    from .samples import intervals
+
+    if execute and (not providers or not confirm_account_limits or annotations is not None):
+        raise typer.BadParameter(
+            "execution requires explicit providers, confirmed limits and a separate annotation step"
+        )
+    if providers is None:
+        providers = "assemblyai,elevenlabs,deepgram"
+    vendors(providers)
+    plan(targets)
+    for name in names(targets):
+        try:
+            intervals(name, mode, TARGETS[name].duration * 1000)
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc)) from None
+    if acquire_missing:
+        for name in names(targets):
+            try:
+                source(name)
+            except (Missing, FileNotFoundError):
+                download(ctx, name)
+    prepare(targets, mode)
+    alignment(targets)
+    costs(targets, mode, providers)
+    if execute:
+        try:
+            run_trials(
+                ctx, providers, targets, mode, execute, confirm_account_limits, max_estimated_usd
+            )
+        except typer.Exit:
+            compare(targets, mode, providers, seed)
+            raise
+    compare(targets, mode, providers, seed, annotations)

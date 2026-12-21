@@ -1,0 +1,77 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Audio evidence review</title>
+<style>
+body{margin:auto;padding:2vw;max-width:1300px;font:16px/1.45 system-ui;color:#163431;background:#f4f5f1}
+header{display:flex;align-items:center;gap:1em;flex-wrap:wrap}h1{font-size:1.5em;margin-right:auto}
+section{background:white;border-top:4px solid #176959;padding:1em;margin-bottom:2em}
+article{border:1px solid #ccc;padding:.75em;min-width:0}h2,h3{margin:.3em 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:.75em}
+.turns{height:240px;overflow:auto;white-space:pre-wrap;font-size:15px}
+textarea{width:100%;box-sizing:border-box;min-height:120px}
+input,button,select,textarea{font:inherit;border:1px solid #95aaa3;padding:5px;border-radius:4px}
+button{cursor:pointer;background:#16584b;color:white}audio{width:100%;max-width:560px;vertical-align:middle}
+input[type=number]{width:4em}label{display:inline-block;margin:.25em}a{color:#056152}
+time{font-variant-numeric:tabular-nums}small{display:block}summary{cursor:pointer}
+</style>
+<header><h1>Private audio review</h1><button id="save">Save annotations</button><label>Resume <input type="file" id="resume" accept=".json"></label></header>
+<p>Listen first. Use recording-relative milliseconds. Correct a draft or enter one turn per line as <b>start | end | speaker | verbatim words</b>. Use A, B, … consistently for each recording and ? for unknown. Candidate speaker numbers are local to each job. Preserve repetitions, numbers and qualifiers.</p>
+<p>Mark an unintelligible interval with <b>start | end | ? | [inaudible]</b>. Score a silence window with blank text and “No speech”. Leave untouched samples pending. Only mark full annotation when all speaker boundaries are labeled. Save before closing. No entries are uploaded.</p>
+<main></main><button onclick="document.querySelector('#save').click()">Save annotations</button>
+<script>
+const {cards,fields}=__PAYLOAD__;
+const el=(tag,parent,text='')=>{const e=document.createElement(tag);e.textContent=text;parent.append(e);return e};
+const controls={};
+function control(parent,key,label,kind='text',options=[]){
+ const p=el('label',parent,label+' '),v=el(options.length?'select':'input',p);
+ if(options.length){for(const opt of options)el('option',v,opt)}else v.type=kind;
+ if(kind==='number'){v.min=0;v.value=0}
+ controls[key]=v;return v;
+}
+for(const name of new Set(cards.map(c=>c.name))){
+ const panel=el('details',document.querySelector('main'));
+ el('summary',panel,name+' · optional count of distinct speakers across the entire submitted interval');
+ control(panel,name+':count','People (zero if unknown)','number');
+ control(panel,name+':confirmed','Human-confirmed count (otherwise estimated)','checkbox');
+}
+for(const [i,c] of cards.entries()){
+ const s=el('section',document.querySelector('main')),id=c.id+':';
+ el('h2',s,(i+1)+'. '+c.name+' · '+c.reason+' · '+c.category);
+ const a=el('a',s,'Original player ↗');a.href=c.source;a.target='_blank';a.rel='noreferrer';
+ el('p',s,c.start_ms+' – '+c.end_ms+' ms');
+ const player=el('audio',s);player.src=c.audio;player.controls=true;player.preload='none';
+ const jump=el('button',s,'Play window'),clock=el('time',s);
+ jump.onclick=()=>{player.currentTime=(c.start_ms-c.origin)/1000;player.play()};
+ player.onplay=()=>{if(player.currentTime*1000+c.origin<c.start_ms)player.currentTime=(c.start_ms-c.origin)/1000};
+ player.ontimeupdate=()=>{const t=Math.round(player.currentTime*1000)+c.origin;clock.textContent=' '+t+' ms';if(t>=c.end_ms)player.pause()};
+ const grid=el('div',s);grid.className='grid';
+ const ref=document.createElement('textarea');controls[id+'turns']=ref;
+ ref.placeholder=c.start_ms+' | '+c.end_ms+' | ? | What you heard';
+ for(const [k,turns] of Object.entries(c.candidates)){
+  const col=el('article',grid),key=id+k+':';el('h3',col,k==='CC'?'Official captions':'Candidate '+k);
+  const t=el('div',col,turns.map(r=>r.start_ms+' · '+r.speaker+' · '+r.text).join('\n\n')||'No words');t.className='turns';
+  el('button',col,'Copy draft').onclick=()=>{if(!ref.value||confirm('Replace existing reference?'))ref.value=turns.map(r=>[r.start_ms,r.end_ms,'?',r.text.replace(/\s+/g,' ')].join(' | ')).join('\n')};
+  el('small',col,'Check each critical field present in the audio.');
+  for(const f of fields)control(col,key+f,f,'text',['unscored','correct','wrong','omitted']);
+  control(col,key+'missed','Missed clauses','number');control(col,key+'hallucinations','Invented passages','number');
+ }
+ el('h3',s,'Human reference');s.append(ref);
+ control(s,id+'state','Status','text',['Pending','Speech','No speech','Exclude']);
+ control(s,id+'full','Full speaker annotation','checkbox');
+ control(s,id+'note','Exclusion reason or notes');
+ const d=el('details',s);el('summary',d,'Optional identity and affiliation evidence');
+ el('p',d,'Enter verified self-introduction, address or other evidence with speaker ID, time and affiliation. Never guess.');
+ controls[id+'identity']=el('textarea',d);
+ control(d,id+"verified","Turns with verified identity","number");
+}
+const bindings=cards.map(c=>c.binding);
+document.querySelector('#save').onclick=()=>{
+ const values=Object.fromEntries(Object.entries(controls).map(([k,e])=>[k,e.type==='checkbox'?e.checked:e.value]));
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({bindings,values},null,2)],{type:'application/json'}));
+ a.download='annotations.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+};
+document.querySelector('#resume').onchange=async e=>{
+ const x=JSON.parse(await e.target.files[0].text());
+ if(JSON.stringify(bindings)!==JSON.stringify(x.bindings))return alert('Different candidate set or revision');
+ for(const [k,v] of Object.entries(x.values)){const c=controls[k];if(c)c[c.type==='checkbox'?'checked':'value']=v}
+};
+</script></html>
