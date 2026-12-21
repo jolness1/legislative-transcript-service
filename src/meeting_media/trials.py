@@ -56,8 +56,21 @@ def save(db, folder, info, response):
     raw = response.content
     h = digest(raw)
     write(folder / (h + ".json"), raw)
-    start = time.monotonic()
     change(db, job, "partial", raw_hash=h, completed=time.time())
+    normalize_saved(db, folder, info)
+
+
+def normalize_saved(db, folder, info):
+    """Recover a partial local result without submitting or changing receipt time."""
+    job = info["job"]
+    row = lookup(db, job)
+    if row["state"] != "partial" or row["request"] != canonical(info):
+        raise ValueError("expected matching partial job")
+    h = row["raw_hash"]
+    raw = (folder / (h + ".json")).read_bytes()
+    if digest(raw) != h:
+        raise ValueError("provider evidence checksum mismatch")
+    start = time.monotonic()
     try:
         result = normalize(info, raw)
     except (LookupError, TypeError, ValueError, OverflowError, AttributeError):

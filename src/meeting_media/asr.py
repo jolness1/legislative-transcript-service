@@ -222,11 +222,20 @@ def normalize(info, raw):
     units = []
     events = []
     previous = -1
-    for r in rows:
+    for index, r in enumerate(rows):
         if r.get("type") == "spacing":
             continue
         start = round(r["start"] * scale)
         end = round(r["end"] * scale)
+        # Deepgram can extend the final word past the exact source boundary.
+        reported_end = end
+        if (
+            name == "deepgram"
+            and index == len(rows) - 1
+            and data.get("metadata", {}).get("duration") == info["duration_ms"] / 1000
+            and start < info["duration_ms"] < end <= info["duration_ms"] + 2000
+        ):
+            end = info["duration_ms"]
         if not 0 <= start <= end <= info["duration_ms"] or start < previous:
             raise ValueError("invalid or unordered offsets")
         label = r.get("speaker", r.get("speaker_id"))
@@ -248,6 +257,8 @@ def normalize(info, raw):
             "confidence": r.get("confidence"),
             "speaker_confidence": r.get("speaker_confidence"),
         }
+        if reported_end != end:
+            word["reported_end_ms"] = info["start_ms"] + reported_end
         if r.get("type") == "audio_event":
             events.append(word)
         else:

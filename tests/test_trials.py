@@ -178,3 +178,60 @@ def test_invalid_timing(audio):
     info = plan(audio, "elevenlabs")
     with pytest.raises(ValueError):
         normalize(info, json.dumps({"words": [{"start": 0.3, "end": 0.2, "text": "test"}]}))
+
+
+def test_deepgram_terminal_rounding(audio):
+    info = plan(audio, "deepgram")
+
+    def result(end, extra=False, duration=90):
+        words = [{"word": "has", "start": 89.795, "end": end}]
+        return json.dumps(
+            {
+                "metadata": {"duration": duration},
+                "results": {
+                    "channels": [{"alternatives": [{"words": words * (2 if extra else 1)}]}]
+                },
+            }
+        )
+
+    unit = normalize(info, result(90.034996))["units"][0]
+    assert unit["reported_end_ms"] == 215035 and unit["end_ms"] == 215000
+    with pytest.raises(ValueError):
+        normalize(info, result(92.101))
+    assert normalize(info, result(90.855))["units"][0]["reported_end_ms"] == 215855
+    with pytest.raises(ValueError):
+        normalize(info, result(90.855, duration=91))
+    with pytest.raises(ValueError):
+        normalize(info, result(90.035, True))
+
+
+def test_recover_saved_response_without_post(audio, monkeypatch):
+    from meeting_media import trials
+
+    info = plan(audio, "assemblyai")
+    db = trials.connect_trials(audio.path.parent)
+    folder = audio.path.parent / "runs" / info["job"]
+    trials.reserve(db, info)
+    response = httpx.Response(
+        200, json={"status": "completed", "words": [{"start": 0, "end": 100, "text": "test"}]}
+    )
+
+    def reject(*args):
+        raise ValueError("old parser")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(trials, "normalize", reject)
+        trials.save(db, folder, info, response)
+    row = trials.lookup(db, info["job"])
+    assert row["state"] == "partial"
+    evidence = folder / (row["raw_hash"] + ".json")
+    evidence.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="checksum"):
+        trials.normalize_saved(db, folder, info)
+    evidence.write_bytes(response.content)
+    trials.normalize_saved(db, folder, info)
+    result = trials.lookup(db, info["job"])
+    assert result["state"] == "complete" and result["completed"] == row["completed"]
+    with pytest.raises(ValueError, match="partial"):
+        trials.normalize_saved(db, folder, info)
+    db.close()
