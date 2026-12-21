@@ -157,3 +157,22 @@ uv run meeting-media --config config/fixtures.toml evaluate .state/fixtures/draf
 The private pilot input contains 12 historical and eight pre-session passages with 16 assistant-written drafts and four abstentions. Each record includes the scope, player UUID, title, source selection and transcript revision, cue IDs, context hash, model label and structured draft. The command replays saved drafts locally. It checks revision and cue membership, interval bounds, structured bill references and output shape. It cannot prove a paraphrase accurate or detect every unsupported assertion in prose. No paid provider was called. Token use is unknown. The samples evaluate passage-level evidence and are not a production summary benchmark.
 
 The command prints the path to a private HTML worksheet. Highlighted cues are the cited evidence. Compare each passage to playback and save the assessment file as `.state/fixtures/passage-review.json`. Every draft remains unreviewed until separate editorial action. No public output is enabled.
+
+## Audio-first checkpoint 1
+
+Use Python 3.13, uv, FFmpeg and FFprobe on macOS or Linux. On this checkout uv is available as `.bootstrap/bin/uv`. Run from the repository root. On macOS, Homebrew supplies both media tools with `brew install ffmpeg`. No credentials are required for public audio acquisition.
+
+```sh
+export PATH="$PWD/.bootstrap/bin:$PATH"
+uv sync --locked --python 3.13
+ffmpeg -version
+ffprobe -version
+uv run --locked meeting-media benchmark inventory
+uv run --locked meeting-media audio plan --targets judiciary
+uv run --locked meeting-media audio acquire --targets judiciary
+uv run --locked meeting-media audio worksheet --targets judiciary
+```
+
+Inventory and plan are offline. The fixed private selections are `judiciary,senate,house,agriculture,government,resources`. Select one or a comma-separated subset. Judiciary is the owner-selected January 10 exception, meeting 97. Its official HB 121 marker and brief recess correspond to 00:02:05 and 03:22:03 using the first marker clock. Acquisition checks public schedule, link and item identity before downloading the entire archive. The owner-selected hearing is a separate benchmark interval.
+
+Historical and interim artifacts live separately in ignored `.state/benchmark/` directories. One acquisition at a time shares the existing eight GET/s ceiling across four download slots. Limit per invocation is 12 GiB of media and 90 minutes of network time. Resume by repeating the command. Cached audio requires matching playlist, initialization and first segment hashes plus matching local hashes and segment identity. For possible upstream replacements behind unchanged playlists use `--fresh` to re-fetch every segment. No live room streams, encrypted playlists, byte ranges, multi-map or discontinuous media. Single-track fragmented MP4 and MPEG-TS are supported. Incompatible streams fail without advancing the current manifest. AAC is remuxed, other supported codecs are converted to FLAC. Open the printed alignment worksheet locally and check matching sounds in the video and audio at three positions. Keep timing estimated until reviewed.

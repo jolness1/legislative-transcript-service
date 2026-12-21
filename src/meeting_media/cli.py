@@ -8,12 +8,15 @@ from uuid import uuid4
 import httpx
 import typer
 
+from .bench_cli import audio, benchmark
 from .client import Client
 from .config import Settings
 from .replay import replay as load_capture
 from .store import Queue, connect
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
+app.add_typer(audio, name="audio")
+app.add_typer(benchmark, name="benchmark")
 
 
 @app.callback()
