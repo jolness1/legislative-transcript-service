@@ -246,3 +246,39 @@ def workflow(
             compare(targets, mode, providers, seed)
             raise
     compare(targets, mode, providers, seed, annotations)
+
+
+@benchmark.command()
+def highlights(
+    targets: str = "judiciary",
+    mode: str = "hearing",
+    providers: str = "assemblyai,elevenlabs,deepgram",
+    seed: int = 42,
+    annotations: Path | None = None,
+):
+    """Build a self-contained excerpt review or score its saved flags offline."""
+    from .comparison import dataset
+    from .highlights import page, shortlist
+    from .report import report
+    from .targets import ROOT
+
+    if len(names(targets)) != 1 or mode not in ("whole", "hearing"):
+        raise typer.BadParameter("choose one whole archive or the Judiciary hearing")
+    try:
+        data = shortlist(dataset(ROOT, inputs(targets, mode), mode, vendors(providers), seed))
+        if annotations is None:
+            typer.echo(page(ROOT, data).resolve())
+        else:
+            dest = report(ROOT, data, json.loads(annotations.read_bytes()))
+            for f in ("report.md", "report.json"):
+                typer.echo((dest / f).resolve())
+    except (
+        Missing,
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        subprocess.SubprocessError,
+    ) as exc:
+        raise typer.BadParameter(f"Check completed runs and annotations: {exc}") from None

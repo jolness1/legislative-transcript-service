@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hearing review · short excerpts</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1480px;padding:20px 3vw 80px;background:#f4f5f1;color:#183630;font:16px/1.5 system-ui}
+header,nav,.row{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header{border-bottom:1px solid #c5d1cb;padding-bottom:14px}
+h1,h2,h3,p{margin:0}h1{font-size:21px}h2{font-size:19px}h3{font-size:16px}
+small,.muted{font-size:14px;color:#50665f}
+button,.file,a{font:inherit;cursor:pointer;font-weight:550;color:#115a4b}
+button,.file{border:1px solid #adc1b9;background:white;border-radius:7px;padding:7px 12px;font-size:14px}
+button:hover,.file:hover{background:#e0ece6}
+button:disabled{opacity:.4;cursor:default}
+.primary,.primary:hover,button[aria-pressed=true]{background:#125848;color:white;border-color:#125848}
+.spacer{flex:1}nav{margin:16px 0;gap:6px}nav button{min-width:38px;padding:6px}
+nav button.done:after{content:" ✓"}nav small{padding:0 6px}
+#listen,article,#flags>div,dialog{background:white;border-radius:10px;border:1px solid #cfdbd5;padding:16px}
+audio{flex:1;min-width:235px;height:42px}
+#clock{font-variant-numeric:tabular-nums}#listen .row+.row{margin-top:10px}
+.instructions{padding:15px 0}
+#columns{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr))}
+article{min-width:0;border-top:4px solid #287363}
+.text{font-size:17px;line-height:1.75;overflow-wrap:anywhere;margin-top:10px}
+.turn{margin-top:10px}
+.speaker{color:#406760;font-size:12px;user-select:none;display:block;font-weight:650}
+.word{cursor:text;padding:2px 0}
+.word.playing{background:#c0e8d6}
+.word.marked{background:#ffe4b1;box-shadow:inset 0 -2px #b55d0d}
+::selection{background:#17665a;color:white}
+#flags>div{margin-top:10px;border-left:4px solid #be711c}
+#flags p{white-space:pre-wrap;overflow-wrap:anywhere}
+#finish{margin:20px 0}
+dialog{color:inherit;width:min(520px,95vw);box-shadow:0 10px 50px #18363030}
+dialog::backdrop{background:#152b2866}
+textarea{font:inherit;border:1px solid #8ca99e;border-radius:6px;width:100%;padding:8px}
+dialog .row,dialog p,dialog label{margin:12px 0}
+#quote{max-height:24vh;overflow:auto;border-left:3px solid #be711c;padding-left:12px}
+#tips{margin-top:20px}summary{cursor:pointer;color:#145d4f}
+</style></head>
+<body>
+<header><h1>Hearing review</h1><small id="progress"></small><div class="spacer"></div>
+<button id="resume">Resume from file</button><input hidden type="file" id="file" accept=".json">
+<button class="primary" id="save">Save review</button></header>
+<nav aria-label="Excerpts"></nav>
+<section id="listen">
+<div class="row"><h2 id="title"></h2><small id="reason"></small><div class="spacer"></div><a target="_blank" rel="noreferrer" id="source">Original video ↗</a></div>
+<div class="row"><button id="back">−5 s</button><audio controls id="audio"></audio><button id="speed">1×</button><span id="clock"></span></div>
+</section>
+<p class="instructions"><b>Listen once and compare the columns.</b> Highlight any incorrect words to flag them. For an omission, pause at the gap and press <b>Missing here</b> on that transcript. Corrections are optional.</p>
+<main id="columns"></main>
+<div class="row" id="finish"><button id="prev">Previous</button><button id="next">Skip</button><div class="spacer"></div><span id="status" class="muted"></span><button id="done" class="primary">Reviewed &amp; next</button></div>
+<section id="flags"></section>
+<details id="tips"><summary>How this review works</summary>
+<p>Start with clips 1–6 for three minutes of audio. The rest are optional. Targeted clips favor disagreement and speaker changes. Random checks are chosen independently. Words at the edges can be cut short.</p>
+<p>Letters shuffle each clip. Speaker numbers apply only to their own column in this clip. Flag the words assigned to the wrong person with Speaker. Select a name and use Name to correct spelling. Use Added for speech you can't hear. Unmarked words are unscored.</p>
+<p>Click a word to replay from just before it. Use Save review even if you only do a few clips. Resume from file restores a saved JSON export. Audio and edits stay local.</p></details>
+<dialog id="editor">
+<h2 id="heading"></h2><p id="quote"></p><div class="row" id="types"></div>
+<label for="correction">Correction or note (optional)</label>
+<textarea id="correction" rows="3" placeholder="What did you hear?"></textarea>
+<div class="row"><button id="cancel">Cancel</button><div class="spacer"></div><button class="primary" id="apply">Save flag</button></div>
+</dialog>
+<script>
+const {cards,kinds}=__PAYLOAD__;
+const $=s=>document.querySelector(s), audio=$('#audio'), dialog=$('#editor');
+const el=(tag,parent,text='',cls='')=>{
+ const e=document.createElement(tag);e.textContent=text;e.className=cls;parent.append(e);return e;
+};
+const button=(parent,text,fn)=>{const e=el('button',parent,text);e.onclick=fn;return e};
+const bindings=cards.map(c=>c.binding);
+const time=ms=>new Date(ms).toISOString().slice(11,19);
+let index=0,values={},draft,editing,rate=1,dirty=false;
+const card=()=>cards[index],key=name=>card().id+':'+name;
+const flags=()=>values[key('flags')]||[];
+const now=()=>Math.min(card().end_ms,card().start_ms+Math.round(audio.currentTime*1000));
+function update(){
+ $('#clock').textContent=time(now());
+ for(const w of document.querySelectorAll('.word')){
+  w.classList.toggle('playing',+w.dataset.start<=now() && now()<+w.dataset.end);
+ }
+}
+function replay(at){audio.currentTime=Math.max(0,(at-card().start_ms)/1000-1);audio.play()}
+function words(f){return card().candidates[f.candidate].slice(f.first,f.last+1).map(w=>w[3]).join(' ')}
+function at(f){return f.kind==='Missing'?f.at:card().candidates[f.candidate][f.first][0]}
+function openFlag(f,i=-1){
+ audio.pause();draft={...f};editing=i;
+ $('#heading').textContent='Candidate '+f.candidate+' · '+time(at(f));
+ $('#quote').textContent=f.kind==='Missing'?'Missing speech at this position':words(f);
+ $('#correction').value=f.correction||'';
+ const types=$('#types');types.replaceChildren();
+ if(f.kind!=='Missing'){
+  for(const k of kinds.filter(k=>k!=='Missing')){
+   const b=button(types,k,()=>{
+    draft.kind=k;
+    for(const item of types.children)item.setAttribute('aria-pressed',item===b);
+   });
+   b.setAttribute('aria-pressed',k===f.kind);
+  }
+ }
+ window.getSelection().removeAllRanges();dialog.showModal();$('#correction').focus();
+}
+$('#cancel').onclick=()=>dialog.close();
+$('#apply').onclick=()=>{
+ draft.start_ms=at(draft);
+ draft.end_ms=draft.kind==='Missing'?draft.at:Math.max(...card().candidates[draft.candidate].slice(draft.first,draft.last+1).map(w=>w[1]));
+ draft.original=draft.kind==='Missing'?'':words(draft);
+ draft.correction=$('#correction').value.trim();
+ const all=flags();if(editing<0)all.push(draft);else all[editing]=draft;
+ values[key('flags')]=all;dirty=true;dialog.close();render();
+};
+function choose(area,candidate){
+ const sel=window.getSelection();
+ if(dialog.open||sel.isCollapsed||!sel.rangeCount)return;
+ const range=sel.getRangeAt(0);
+ if(!area.contains(range.startContainer)||!area.contains(range.endContainer))return;
+ const hits=[...area.querySelectorAll('.word')].filter(e=>range.intersectsNode(e.firstChild));
+ if(hits.length)openFlag({candidate,first:+hits[0].dataset.i,last:+hits.at(-1).dataset.i,kind:'Incorrect'});
+}
+function column(k,units){
+ const col=el('article',$('#columns')),row=el('div',col,'','row');
+ el('h3',row,'Candidate '+k);el('div',row,'','spacer');
+ button(row,'Missing here',()=>openFlag({candidate:k,kind:'Missing',at:now()}));
+ const area=el('div',col,'','text');
+ if(!units.length)el('p',area,'No transcript in this excerpt.');
+ let line;
+ units.forEach(([a,b,who,t],i)=>{
+  if(!i||units[i-1][2]!==who||a-units[i-1][1]>1500){
+   line=el('div',area,'','turn');el('span',line,'Speaker '+who+'  ·  '+time(a),'speaker');
+  }else line.append(' ');
+  const w=el('span',line,t,'word');
+  Object.assign(w.dataset,{i,start:a,end:b});
+  if(flags().some(f=>f.candidate===k && f.first<=i && i<=f.last))w.classList.add('marked');
+  w.onclick=()=>{if(!dialog.open&&window.getSelection().isCollapsed)replay(a)};
+ });
+ area.addEventListener('mouseup',()=>choose(area,k));
+ area.addEventListener('touchend',()=>setTimeout(()=>choose(area,k),120));
+}
+function render(){
+ const c=card(),nav=$('nav');nav.replaceChildren();
+ const count=cards.filter(x=>values[x.id+':state']==='Reviewed').length;
+ $('#progress').textContent=count+' reviewed · '+cards.reduce((n,x)=>n+(values[x.id+':flags']||[]).length,0)+' flags';
+ cards.forEach((x,i)=>{
+  if(i===0||i===6)el('small',nav,i===0?'Start here · 3 min':'Optional');
+  const b=button(nav,i+1,()=>go(i));
+  b.setAttribute('aria-pressed',i===index);
+  b.classList.toggle('done',values[x.id+':state']==='Reviewed');
+ });
+ $('#title').textContent='Clip '+(index+1)+' · '+c.name[0].toUpperCase()+c.name.slice(1)+' · '+time(c.start_ms)+' – '+time(c.end_ms);
+ $('#reason').textContent=c.category==='held_out'?'Random check':'Targeted · '+c.reason;
+ $('#source').href=c.url;
+ $('#columns').replaceChildren();
+ for(const [k,units] of Object.entries(c.candidates))column(k,units);
+ $('#prev').disabled=index===0;$('#next').disabled=index===cards.length-1;
+ $('#status').textContent=values[key('state')]==='Reviewed'?'Reviewed ✓':'';
+ $('#done').textContent=index===5||index===cards.length-1?'Reviewed & save':'Reviewed & next';
+ const list=$('#flags');list.replaceChildren();el('h3',list,'Flags on this clip · '+flags().length);
+ flags().forEach((f,i)=>{
+  const block=el('div',list), row=el('div',block,'','row');
+  el('strong',row,f.candidate+' · '+f.kind+' · '+time(at(f)));el('div',row,'','spacer');
+  button(row,'Replay',()=>replay(at(f)));button(row,'Edit',()=>openFlag(f,i));
+  button(row,'Remove',()=>{flags().splice(i,1);dirty=true;render()});
+  if(f.kind!=='Missing')el('p',block,words(f));
+  if(f.correction)el('p',block,'→ '+f.correction);
+ });
+ update();
+}
+function go(i){
+ audio.pause();index=i;audio.src=card().audio;audio.playbackRate=rate;
+ render();window.scrollTo(0,0);
+}
+audio.ontimeupdate=update;
+$('#back').onclick=()=>audio.currentTime=Math.max(0,audio.currentTime-5);
+$('#speed').onclick=()=>{
+ rate=({1:1.25,1.25:1.5,1.5:0.75,0.75:1})[rate];
+ audio.playbackRate=rate;$('#speed').textContent=rate+'×';
+};
+$('#prev').onclick=()=>go(index-1);
+$('#next').onclick=()=>go(index+1);
+$('#done').onclick=()=>{
+ values[key('state')]='Reviewed';dirty=true;
+ if(index===5||index===cards.length-1){render();save()}else go(index+1);
+};
+function save(){
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob([JSON.stringify({bindings,values,index},null,2)],{type:'application/json'}));
+ link.download='hearing-flags.json';link.click();dirty=false;setTimeout(()=>URL.revokeObjectURL(link.href),5000);
+}
+$('#save').onclick=save;
+window.onbeforeunload=e=>{if(dirty||dialog.open){e.preventDefault();e.returnValue=true}};
+$('#resume').onclick=()=>$('#file').click();
+$('#file').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;e.target.value='';
+ try{
+  const x=JSON.parse(await file.text());
+  if(JSON.stringify(bindings)!==JSON.stringify(x.bindings))throw Error();
+  for(const c of cards){
+   const items=x.values[c.id+':flags']??[];
+   if(!Array.isArray(items))throw Error();
+   for(const f of items){
+    const units=c.candidates[f.candidate];
+    if(!Array.isArray(units)||!kinds.includes(f.kind)||typeof f.correction!=='string')throw Error();
+    if(f.kind==='Missing'){
+     if(!Number.isInteger(f.at)||f.at<c.start_ms||f.at>c.end_ms)throw Error();
+    }else if(!Number.isInteger(f.first)||!Number.isInteger(f.last)||f.first<0||f.first>f.last||f.last>=units.length)throw Error();
+   }
+  }
+  if(dirty&&!confirm('Replace your current edits with the saved review?'))return;
+  values=x.values;dirty=false;go(Number.isInteger(x.index)&&cards[x.index]?x.index:0);
+ }catch{alert('Please choose a saved JSON review for these exact excerpts.')}
+};
+go(0);
+</script></body></html>

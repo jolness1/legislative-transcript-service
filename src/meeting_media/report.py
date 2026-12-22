@@ -7,6 +7,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from .bill_display import format_bills
 from .comparison import FIELDS, review
+from .highlights import resolve_flags
 from .ingest import fingerprint, write
 from .metrics import edits, intersect, ratio, speaker_metrics, tokens
 from .store import canonical
@@ -62,6 +63,7 @@ def score(cases, mapping, annotations):
             raise ValueError("give a reason for exclusion")
         if state == "Exclude":
             continue
+        info["flags"] = resolve_flags(case, m, values.get(prefix + "flags", []))
         info["feedback"] = {}
         for key, p in m["providers"].items():
             tag = prefix + key + ":"
@@ -247,6 +249,32 @@ def reading_copy(cases, mapping):
     return "\n".join(lines) + "\n"
 
 
+def flag_lines(windows):
+    from .captions import stamp
+
+    lines = []
+    counts: Counter[tuple] = Counter()
+    for i, w in enumerate(windows, 1):
+        for f in w.get("flags", []):
+            counts[f["provider"], f["kind"]] += 1
+            lines.append(f"- Clip {i} · {stamp(f['start_ms'])} · {f['provider']} · {f['kind']}")
+            for label, key in (("Original", "text"), ("Correction", "correction")):
+                if f[key]:
+                    safe = " ".join(f[key].split()).replace("`", "ˋ")
+                    lines.append(f"  - {label} `{safe}`")
+    if not lines:
+        return []
+    return [
+        "## Flagged passages",
+        "Counts describe marked passages only. Multiple flags may refer to the same passage.",
+        "",
+        *[f"- {p} · {kind} · {n}" for (p, kind), n in sorted(counts.items())],
+        "",
+        *lines,
+        "",
+    ]
+
+
 def markdown(results):
     status = " · ".join(f"{n} {state.lower()}" for state, n in results["status"].items())
     lines = [
@@ -261,6 +289,7 @@ def markdown(results):
             for name, m in results["manifest"].items()
         ],
         "",
+        *flag_lines(results["windows"]),
         *feedback_lines(results["windows"]),
         "## Verified reference scores",
         "| Set | Source | Windows | Words | WER | Deletion | Missed clauses | Critical wrong or omitted | Invented |",
@@ -325,7 +354,7 @@ def markdown(results):
     lines.extend(
         [
             "",
-            "See report.json for individual traces, exclusions, unknowns and timing. Missing values indicate unavailable evidence. Verify the crowded hearing speaker count manually. A 32-label ceiling could force merges.",
+            "See report.json for individual traces, exclusions, unknowns and timing. Missing values indicate unavailable evidence. Verify the crowded hearing speaker count manually. Provider label counts can reflect both split and merged speakers.",
         ]
     )
     return "\n".join(lines) + "\n"

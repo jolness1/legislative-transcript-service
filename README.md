@@ -193,10 +193,10 @@ Planning rates checked December 21, 2026. Confirm account-specific limits, reten
 | Local provider and model | Planning USD per audio hour | Constraints and sources |
 |---|---:|---|
 | assemblyai / assemblyai-stt-3-7 | 0.23 | [Batch plus speaker labels](https://www.assemblyai.com/pricing), [automatic speaker count](https://www.assemblyai.com/docs/pre-recorded-audio/label-speakers), 2.2 GB upload, 10 hours |
-| elevenlabs / scribe_v3 | 0.20 | [API price](https://elevenlabs.io/pricing/api), [automatic, up to 32 speakers](https://elevenlabs.io/docs/api-reference/speech-to-text/convert), local 3 GB and 10 hours |
+| elevenlabs / scribe_v3 | 0.20 | [API price](https://elevenlabs.io/pricing/api), [automatic diarization](https://elevenlabs.io/docs/api-reference/speech-to-text/convert), local 3 GB and 10 hours |
 | deepgram / nova-3 | 0.41 | [Allowance based on displayed promotional English rate and diarization](https://deepgram.com/pricing), not a confirmed batch quote. [Batch v2 diarizer](https://developers.deepgram.com/docs/diarization), [2 GB and 10-minute processing timeout](https://developers.deepgram.com/docs/pre-recorded-audio), local 10-hour input cap |
 
-All three adapters accept mono or stereo as a single recording. No speaker range is forced. No universal speaker ceiling was established for AssemblyAI or Deepgram batch. Use of a model family does not guarantee a fixed backend build. The raw response retains vendor metadata. See the model and settings in the dry run.
+All three adapters accept mono or stereo as a single recording. No speaker range is forced. The historical ElevenLabs plan field speaker_cap of 32 is advisory. The automatic Judiciary run returned 70 distinct labels. No universal speaker ceiling was established for AssemblyAI or Deepgram batch. Use of a model family does not guarantee a fixed backend build. The raw response retains vendor metadata. See the model and settings in the dry run.
 
 **Owner only, after reviewing the plan.** Supply the selected keys privately through ASSEMBLYAI_API_KEY, ELEVENLABS_API_KEY and DEEPGRAM_API_KEY. Set BENCHMARK_USD to your chosen maximum estimated spend. Never put API keys in arguments. Omitting `--execute` prints the plan.
 
@@ -261,3 +261,23 @@ uv run --locked mypy src --check-untyped-defs
 uv run --locked pytest -q
 git diff --check
 ```
+
+### Quick hearing review
+
+Once all three long jobs are complete, generate the local listening page without submitting audio again.
+
+```sh
+uv run --locked meeting-media benchmark highlights
+```
+
+Open the printed highlights.html file directly in a browser. The audio excerpts are embedded. The first six clips take three minutes at normal speed. Four are chosen from challenge windows by text disagreement and speaker changes, and two come from the seeded random windows. Six more Judiciary clips are optional. This targeted review cannot estimate a hearing-wide error rate.
+
+Play each clip once while comparing the shuffled columns. Drag over words, choose the type of error, optionally type the correction and save the flag. To mark speech a provider left out, pause where it belongs and press **Missing here** in that column. Click any word to replay. Speaker numbers are anonymous within each column and clip. The text preserves provider wording for comparison.
+
+Use **Reviewed & next** after each clip. Finishing the first six downloads hearing-flags.json. **Save review** also works at any time. Keep the private JSON file and use **Resume from file** to continue. The page sends no edits to a server. Generate the private report from the saved flags with the same targets, providers and seed.
+
+```sh
+uv run --locked meeting-media benchmark highlights --annotations "$HOME/Downloads/hearing-flags.json"
+```
+
+The report recovers each provider, original words and recording timestamps from the matching job. Corrections stay separate from the original transcripts and are excluded from diagnostics.zip.
