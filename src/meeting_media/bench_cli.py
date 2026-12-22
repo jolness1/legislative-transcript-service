@@ -169,7 +169,7 @@ def compare(targets, mode, providers, seed, annotations=None, review_only=False)
         else:
             dest = report(ROOT, data, json.loads(annotations.read_bytes()) if annotations else None)
             typer.echo((dest.parent / "review.html").resolve())
-            for file in ("report.md", "report.json", "diagnostics.zip"):
+            for file in ("report.md", "report.json", "reading.txt", "diagnostics.zip"):
                 typer.echo((dest / file).resolve())
     except (Missing, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise typer.BadParameter(f"Check inputs and annotations: {exc}") from None

@@ -15,12 +15,13 @@ time{font-variant-numeric:tabular-nums}small{display:block}summary{cursor:pointe
 </style>
 <header><h1>Private audio review</h1><button id="save">Save annotations</button><label>Resume <input type="file" id="resume" accept=".json"></label></header>
 <p>Listen first. Use recording-relative milliseconds. Correct a draft or enter one turn per line as <b>start | end | speaker | verbatim words</b>. Use A, B, … consistently for each recording and ? for unknown. Candidate speaker numbers are local to each job. Preserve repetitions, numbers and qualifiers.</p>
-<p>Mark an unintelligible interval with <b>start | end | ? | [inaudible]</b>. Score a silence window with blank text and “No speech”. Leave untouched samples pending. Only mark full annotation when all speaker boundaries are labeled. Save before closing. No entries are uploaded.</p>
+<p>Mark an unintelligible interval with <b>start | end | ? | [inaudible]</b>. Score a silence window with blank text and “No speech”. Choose Reviewed when you have compared the candidates. Choose Speech only with a complete verbatim reference for scoring. Leave untouched samples pending. Only mark full annotation when all speaker boundaries are labeled. Save before closing. No entries are uploaded.</p>
 <main></main><button onclick="document.querySelector('#save').click()">Save annotations</button>
 <script>
 const {cards,fields}=__PAYLOAD__;
 const el=(tag,parent,text='')=>{const e=document.createElement(tag);e.textContent=text;parent.append(e);return e};
 const controls={};
+const fieldLabels={bill:'Bill number and chamber',money:'Amount of money',vote:'Vote tally or outcome',negation:'Negation (e.g. “does not”)',name:'Name spoken in the text',affiliation:'Group represented'};
 function control(parent,key,label,kind='text',options=[]){
  const p=el('label',parent,label+' '),v=el(options.length?'select':'input',p);
  if(options.length){for(const opt of options)el('option',v,opt)}else v.type=kind;
@@ -50,12 +51,12 @@ for(const [i,c] of cards.entries()){
   const col=el('article',grid),key=id+k+':';el('h3',col,k==='CC'?'Official captions':'Candidate '+k);
   const t=el('div',col,turns.map(r=>r.start_ms+' · '+r.speaker+' · '+r.text).join('\n\n')||'No words');t.className='turns';
   el('button',col,'Copy draft').onclick=()=>{if(!ref.value||confirm('Replace existing reference?'))ref.value=turns.map(r=>[r.start_ms,r.end_ms,'?',r.text.replace(/\s+/g,' ')].join(' | ')).join('\n')};
-  el('small',col,'Check each critical field present in the audio.');
-  for(const f of fields)control(col,key+f,f,'text',['unscored','correct','wrong','omitted']);
+  el('small',col,'Mark details heard in the audio. Leave absent or uncertain details unscored.');
+  for(const f of fields)control(col,key+f,fieldLabels[f],'text',['unscored','correct','wrong','omitted']);
   control(col,key+'missed','Missed clauses','number');control(col,key+'hallucinations','Invented passages','number');
  }
  el('h3',s,'Human reference');s.append(ref);
- control(s,id+'state','Status','text',['Pending','Speech','No speech','Exclude']);
+ control(s,id+'state','Status','text',['Pending','Reviewed','Speech','No speech','Exclude']);
  control(s,id+'full','Full speaker annotation','checkbox');
  control(s,id+'note','Exclusion reason or notes');
  const d=el('details',s);el('summary',d,'Optional identity and affiliation evidence');

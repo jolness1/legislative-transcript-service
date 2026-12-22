@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 from io import BytesIO
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from .bill_display import format_bills
 from .comparison import FIELDS, review
 from .ingest import fingerprint, write
 from .metrics import edits, intersect, ratio, speaker_metrics, tokens
@@ -59,7 +60,20 @@ def score(cases, mapping, annotations):
         windows.append(info)
         if state == "Exclude" and not info["note"].strip():
             raise ValueError("give a reason for exclusion")
-        if state in ("Pending", "Exclude"):
+        if state == "Exclude":
+            continue
+        info["feedback"] = {}
+        for key, p in m["providers"].items():
+            tag = prefix + key + ":"
+            critical = {f: values.get(tag + f, "unscored") for f in FIELDS}
+            if not set(critical.values()) <= {"unscored", "correct", "wrong", "omitted"}:
+                raise ValueError("invalid critical field tag")
+            info["feedback"][p] = {
+                "critical": critical,
+                "missed": count(values.get(tag + "missed", 0)),
+                "hallucinations": count(values.get(tag + "hallucinations", 0)),
+            }
+        if state in ("Pending", "Reviewed"):
             continue
         turns, gaps = reference(case, values.get(prefix + "turns", ""))
         if state != ("Speech" if turns else "No speech") or (not turns and gaps):
@@ -70,20 +84,15 @@ def score(cases, mapping, annotations):
         info["inaudible"] = [[g["start_ms"], g["end_ms"]] for g in gaps]
         ref = tokens(" ".join(t["text"] for t in turns))
         for key, p in m["providers"].items():
-            tag = prefix + key + ":"
+            flags = info["feedback"][p]
             units = [
                 w | {"end_ms": min(case["end_ms"], w["end_ms"])}
                 for w in case["candidates"][p]
                 if not any(g["start_ms"] <= w["start_ms"] < g["end_ms"] for g in gaps)
             ]
-            critical = {f: values.get(tag + f, "unscored") for f in FIELDS}
-            if not set(critical.values()) <= {"unscored", "correct", "wrong", "omitted"}:
-                raise ValueError("invalid critical field tag")
             result = edits(ref, tokens(" ".join(w["text"] for w in units)))
             result.update(
-                critical=critical,
-                missed=count(values.get(tag + "missed", 0)),
-                hallucinations=count(values.get(tag + "hallucinations", 0)),
+                **flags,
                 silence_insertions=0 if turns else result["I"],
                 verified=verified,
                 turns=len(turns),
@@ -175,13 +184,76 @@ def economics(runs):
     return {"jobs": rows, "annual_usd": projections}
 
 
+def feedback_lines(windows):
+    groups = defaultdict(list)
+    details = []
+    for i, w in enumerate(windows, 1):
+        for p, r in w.get("feedback", {}).items():
+            fields = r["critical"]
+            if (
+                all(v == "unscored" for v in fields.values())
+                and not r["missed"]
+                and not r["hallucinations"]
+            ):
+                continue
+            groups[p, w["category"]].append(r)
+            errors = [f"{f} {v}" for f, v in fields.items() if v in ("wrong", "omitted")]
+            if r["missed"]:
+                errors.append(f"{r['missed']} missed")
+            if r["hallucinations"]:
+                errors.append(f"{r['hallucinations']} invented")
+            if errors:
+                details.append(
+                    f"- Clip {i} · {w['name']} {w['start_ms']} ms · {p} · " + ", ".join(errors)
+                )
+    if not groups:
+        return []
+    lines = [
+        "## Explicit worksheet feedback",
+        "Counts reflect entered flags, including those on draft references. Blank fields and default zeros do not establish accuracy. Names refer to words spoken. Speaker identity is separate.",
+        "",
+        "| Provider | Set | Clips with feedback | Bills correct / rated | Names correct / rated | Missed clauses flagged | Invented passages flagged |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+
+    def rated(rows, field):
+        vals = [r["critical"][field] for r in rows]
+        return f"{vals.count('correct')} / {len(vals) - vals.count('unscored')}"
+
+    for (p, category), rows in sorted(groups.items()):
+        lines.append(
+            f"| {p} | {category} | {len(rows)} | {rated(rows, 'bill')} | {rated(rows, 'name')} | {sum(r['missed'] for r in rows)} | {sum(r['hallucinations'] for r in rows)} |"
+        )
+    return lines + ["", *details, ""]
+
+
+def reading_copy(cases, mapping):
+    lines = ["Private reading copy · bill numbers formatted · unverified speaker labels"]
+    for i, (case, m) in enumerate(zip(cases, mapping, strict=True), 1):
+        lines.append(f"\nClip {i} · {case['name']} · {case['start_ms']} ms")
+        for label, provider in m["providers"].items():
+            if provider == "CC":
+                continue
+            lines.append(f"\n{label} · {provider}")
+            turns: list[list] = []
+            for w in case["candidates"][provider]:
+                if not turns or turns[-1][1] != w["cluster"] or w["start_ms"] - turns[-1][2] > 1500:
+                    turns.append([w["start_ms"], w["cluster"], w["end_ms"], []])
+                turns[-1][2] = w["end_ms"]
+                turns[-1][3].append(w["text"])
+            for start, cluster, _, words in turns:
+                who = (cluster or "?").rsplit(":", 1)[-1]
+                lines.append(f"{start} · {who} · " + format_bills(" ".join(words)))
+    return "\n".join(lines) + "\n"
+
+
 def markdown(results):
     status = " · ".join(f"{n} {state.lower()}" for state, n in results["status"].items())
     lines = [
         "# Private audio comparison",
         f"Mode {results['mode']} · seed {results['seed']} · {status}",
         "",
-        "Hold provider selection until all candidates have the same reviewed windows. Investigate every missed clause, wrong critical field and speaker merge before comparing latency and cost. Check short clips against long-context runs. CC file completeness cannot establish speech coverage.",
+        "Review status and verbatim reference completeness are separate. Compare flagged passages against the audio. Caption file completeness cannot establish speech coverage.",
         "",
         "## Sources",
         *[
@@ -189,7 +261,8 @@ def markdown(results):
             for name, m in results["manifest"].items()
         ],
         "",
-        "## Reviewed windows",
+        *feedback_lines(results["windows"]),
+        "## Verified reference scores",
         "| Set | Source | Windows | Words | WER | Deletion | Missed clauses | Critical wrong or omitted | Invented |",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
@@ -201,6 +274,10 @@ def markdown(results):
         bad = sum(v.get("wrong", 0) + v.get("omitted", 0) for v in r["critical"].values())
         lines.append(
             f"| {r['category']} | {r['provider']} | {r['windows']} | {r['N']} | {fmt(r['wer'])} | {fmt(r['deletion_rate'])} | {r['missed']} | {bad} | {r['hallucinations']} |"
+        )
+    if not results["aggregate"]:
+        lines.append(
+            "\nNo complete verbatim references submitted. Word error and deletion rates are unavailable."
         )
     lines.extend(["", "## Largest edit counts and material errors"])
     worst = []
@@ -264,6 +341,7 @@ def report(root, data, annotations=None):
         j["target"] = next(n for n, m in data["manifest"].items() if m["asset"] == req["asset"])
     results.update(seed=data["seed"], mode=data["mode"], manifest=data["manifest"])
     dest = folder / ("preview" if annotations is None else fingerprint(annotations))
+    write(dest / "reading.txt", reading_copy(data["cases"], mapping).encode())
     write(dest / "report.json", canonical(results).encode())
     write(dest / "report.md", markdown(results).encode())
     public = {k: v for k, v in results.items() if k not in ("windows", "manifest")}

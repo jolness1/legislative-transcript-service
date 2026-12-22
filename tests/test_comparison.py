@@ -156,3 +156,38 @@ def test_workflow_is_offline_by_default(monkeypatch):
         bench_cli.benchmark, ["workflow", "--execute", "--providers", "assemblyai"]
     )
     assert result.exit_code != 0 and "run_trials" not in events
+
+
+def test_reviewed_without_verbatim_reference():
+    case = {"id": "x", "category": "challenge", "name": "senate", "start_ms": 0, "end_ms": 100}
+    mapping = [{"binding": "y", "providers": {"C": "deepgram"}}]
+    values = {
+        "x:state": "Reviewed",
+        "x:C:name": "wrong",
+        "x:C:hallucinations": "2",
+        "x:turns": "notes only",
+    }
+    result = score([case], mapping, {"bindings": ["y"], "values": values})
+    assert result["aggregate"] == [] and result["speakers"] == []
+    assert result["status"] == {"Reviewed": 1}
+    flags = result["windows"][0]["feedback"]["deepgram"]
+    assert flags["critical"]["name"] == "wrong" and flags["hallucinations"] == 2
+
+
+@pytest.mark.parametrize(
+    "spoken",
+    ["two-oh-eight", "two zero eight", "two-hundred and eight", "two hundred eight", "208"],
+)
+def test_bill_reading_copy(spoken):
+    from meeting_media.bill_display import format_bills
+
+    assert format_bills(f"senate bill {spoken}, as amended.") == "Senate Bill 208, as amended."
+    assert format_bills("HB one twenty one. SB sixty-three.") == "House Bill 121. Senate Bill 63."
+    assert format_bills("SB two thirty six") == "Senate Bill 236"
+    for original in [
+        "two hundred dollars",
+        "House Bill unclear",
+        "SB one twenty forty",
+        "House District thirty nine",
+    ]:
+        assert format_bills(original) == original
