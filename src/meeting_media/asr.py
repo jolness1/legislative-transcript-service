@@ -236,6 +236,19 @@ def normalize(info, raw):
             and start < info["duration_ms"] < end <= info["duration_ms"] + 2000
         ):
             end = info["duration_ms"]
+        # Preserve both words at a small overlapping Deepgram segment boundary.
+        reported_start = start
+        if (
+            name == "deepgram"
+            and index > 0
+            and 0 <= start < previous < end
+            and previous - start <= 100
+            and rows[index - 1].get("word") == r.get("word")
+            and r.get("word")
+            and rows[index - 1].get("speaker") == r.get("speaker")
+            and data.get("metadata", {}).get("duration") == info["duration_ms"] / 1000
+        ):
+            start = previous
         if not 0 <= start <= end <= info["duration_ms"] or start < previous:
             raise ValueError("invalid or unordered offsets")
         label = r.get("speaker", r.get("speaker_id"))
@@ -257,6 +270,8 @@ def normalize(info, raw):
             "confidence": r.get("confidence"),
             "speaker_confidence": r.get("speaker_confidence"),
         }
+        if reported_start != start:
+            word["reported_start_ms"] = info["start_ms"] + reported_start
         if reported_end != end:
             word["reported_end_ms"] = info["start_ms"] + reported_end
         if r.get("type") == "audio_event":

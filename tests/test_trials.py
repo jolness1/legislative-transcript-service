@@ -235,3 +235,26 @@ def test_recover_saved_response_without_post(audio, monkeypatch):
     with pytest.raises(ValueError, match="partial"):
         trials.normalize_saved(db, folder, info)
     db.close()
+
+
+def test_deepgram_repeated_word_overlap(audio):
+    info = plan(audio, "deepgram")
+
+    def response(start, word="i", speaker=1):
+        words = [
+            {"word": "i", "start": 1, "end": 1.64, "speaker": 1},
+            {"word": word, "start": start, "end": 1.1, "speaker": speaker},
+        ]
+        return json.dumps(
+            {
+                "metadata": {"duration": 90},
+                "results": {"channels": [{"alternatives": [{"words": words}]}]},
+            }
+        )
+
+    units = normalize(info, response(0.925))["units"]
+    assert len(units) == 2 and units[1]["reported_start_ms"] == 125925
+    assert units[0]["start_ms"] == units[1]["start_ms"] == 126000
+    for raw in [response(0.8), response(0.925, "me"), response(0.925, speaker=2)]:
+        with pytest.raises(ValueError):
+            normalize(info, raw)
