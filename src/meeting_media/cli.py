@@ -9,6 +9,8 @@ import httpx
 import typer
 
 from .bench_cli import audio, benchmark
+from .canonical_cli import app as canonical_app
+from .canonical_cli import serve
 from .client import Client
 from .config import Settings
 from .replay import replay as load_capture
@@ -17,6 +19,8 @@ from .store import Queue, connect
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
 app.add_typer(audio, name="audio")
 app.add_typer(benchmark, name="benchmark")
+app.add_typer(canonical_app, name="canonical")
+app.command()(serve)
 
 
 @app.callback()
@@ -44,6 +48,7 @@ def status(ctx: typer.Context):
     db = connect(ctx.obj.root)
     for table, column in [
         ("jobs", "state"),
+        ("audio_work", "state"),
         ("stream_items", "state"),
         ("meetings", "status"),
         ("transcript_revisions", "caption_status"),

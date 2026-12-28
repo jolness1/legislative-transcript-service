@@ -1,6 +1,8 @@
 # Legislative transcript service
 
-This repository discovers Montana meeting and recording metadata, reconciles official media links and exports local transcripts from standalone and segmented WebVTT captions. It supports offline research replay and a development archive pilot. No public publication or paid processing is enabled.
+This service discovers Montana legislative recordings and uses validated archive audio with ElevenLabs Scribe v3 for canonical private transcripts. Official captions remain available as diagnostics. Discovery and API requests never initiate transcription. No scheduler or public release is enabled.
+
+[Capitol Tracker integration guide](docs/capitol-tracker.md) · [OpenAPI 3.1](docs/openapi.json)
 
 ## Local setup
 
@@ -16,6 +18,41 @@ uv run meeting-media --config config/fixtures.toml replay --bundle tests/fixture
 ```
 
 Pytest disables network sockets. Tests use HTTPX mock transports and temporary SQLite databases. CI runs the suite on Python 3.12 and 3.13. Regenerate the proposed v1 schemas with `uv run python -m meeting_media.models`. The schemas describe interchange data. Publication policy and evidence checks still require later phases.
+
+## Canonical audio and Capitol Tracker
+
+Start the local synthetic API with the commands below. The demo uses a temporary database, no service data and no external network requests. Set the same bearer token in the Tracker backend when testing across processes.
+
+```sh
+export TRANSCRIPT_API_TOKEN="$(openssl rand -hex 32)"
+uv run --locked meeting-media serve --demo
+```
+
+See the [integration guide](docs/capitol-tracker.md) for runnable requests. For existing private data run `uv run --locked meeting-media status` to apply local migrations, then omit `--demo`. Use the same global `--config` for both commands. The server binds to loopback and opens SQLite read-only. It is a local integration server. No Tracker repository or deployment changes are required for the demo.
+
+### Operator workflow for future approved archives
+
+After discovery, choose one eligible, officially linked archive asset UUID. Session 3 standing meetings and configured interim committees are eligible. Fixtures, 2025 recordings and the separate private benchmark ledger cannot become production transcripts. Discovery still runs metadata jobs only. To acquire the selected audio from the Legislature and inspect the offline plan, use the following commands from the same shell.
+
+```sh
+uv run --locked meeting-media canonical prepare "${ASSET_UUID:?Set an eligible archive UUID}"
+uv run --locked meeting-media canonical run "$ASSET_UUID"
+```
+
+Preparation supports multiple space-separated asset UUIDs. It processes one archive at a time with per-archive transfer and time limits. Retry preparation to resume cached segments after transient failures. Inspect `status` for work states. Keep archive preparation separate from the provider decision.
+
+**Paid operation, only after separate authorization.** Set ELEVENLABS_API_KEY privately, confirm vendor terms and limits, and choose the estimated maximum for this one recording. The provider can bill differently. Run only when ready to send the whole recording.
+
+```sh
+uv run --locked meeting-media canonical run "${ASSET_UUID:?Choose a prepared recording}" \
+  --execute --confirm-account-limits --max-estimated-usd "${ASR_USD:?Set the approved budget}"
+```
+
+The environment's asr/jobs.sqlite records intent before POST. An uncertain, failed or partial attempt requires reconciliation. Never delete the ledger to retry. To verify and index an already completed response locally, use `uv run --locked meeting-media canonical recover "$ASSET_UUID"`. The registry checks the archive, configuration, raw response and normalized evidence before advancing the current revision. Keep the environment's SQLite databases, audio and ASR files together.
+
+### Compatibility
+
+Migration 003 adds archive manifests, work state, immutable ASR revisions, canonical pointers and independent marker snapshots. Legacy caption tables, JSON schemas and revision files retain their earlier meaning. Refresh official markers with the existing events workflow to populate new section indexes. The internal AudioManifest, ASRJob, AttributionEvidence and TranscriptRevision schemas are separate from the private v1 API response schemas. Raw hashes, vendor job IDs and word evidence remain internal. Regenerate the API contract with `uv run --locked python -m meeting_media.openapi`.
 
 ## Private replay
 
@@ -123,7 +160,7 @@ uv run meeting-media --config config/fixtures.toml event-worksheet
 uv run meeting-media refresh 2026-12-15 nonstanding
 ```
 
-Refresh searches the scoped schedule, media links and index markers. An empty marker list leaves caption access intact. See `recordings/<asset>/events/<link-id>/current.json` for the current revision hash. The adjacent revision files preserve prior associations. Each occurrence uses official numeric bill cue points and a known session. Floor reading headings give context. A third-reading heading by itself adds no bills. Events retain the original wall time and candidate offsets based on the first marker and reported start. Neither method sets transcript bounds. These are private associations with unresolved alignment.
+Refresh searches the scoped schedule, media links and index markers. An empty marker list leaves caption access intact. See `recordings/<asset>/events/<link-id>/current.json` for the current revision hash. The adjacent revision files preserve prior associations. Each occurrence uses official numeric bill cue points and a known session. Floor reading headings give context. A third-reading heading by itself adds no bills. Events retain the original wall time and candidate offsets based on the first marker and reported start. The original caption event files retain unresolved bounds. The private Tracker API derives separate estimated navigation for eligible audio transcripts when clock and ordering checks pass.
 
 Historical replay recovered 747 official markers across 90 eligible recordings. On February 18, the House and Senate had 12 and 9 bill markers under second reading. House Agriculture included SB 79 and SB 80 after a recess. The February 20 Senate sound test was excluded. The December 15 pilot refresh returned no official markers for either pilot meeting.
 
