@@ -10,6 +10,7 @@ class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     environment: Literal["development", "production", "fixtures"]
     session_id: Literal[3]
+    primary_asr: Literal["elevenlabs"] = "elevenlabs"
     pre_session_start: date
     nonstanding_codes: tuple[str, ...]
     max_pages: PositiveInt = 50

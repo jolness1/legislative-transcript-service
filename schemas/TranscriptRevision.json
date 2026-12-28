@@ -1,0 +1,355 @@
+{
+  "$defs": {
+    "ASRJob": {
+      "properties": {
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "job": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Job",
+          "type": "string"
+        },
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "config_hash": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Config Hash",
+          "type": "string"
+        },
+        "raw_hash": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Raw Hash",
+          "type": "string"
+        },
+        "normalized_hash": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Normalized Hash",
+          "type": "string"
+        },
+        "provider_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Provider Id"
+        },
+        "completed_at": {
+          "format": "date-time",
+          "title": "Completed At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "job",
+        "provider",
+        "model",
+        "config_hash",
+        "raw_hash",
+        "normalized_hash",
+        "provider_id",
+        "completed_at"
+      ],
+      "title": "ASRJob",
+      "type": "object"
+    },
+    "AttributionEvidence": {
+      "properties": {
+        "speaker_id": {
+          "exclusiveMinimum": 0,
+          "title": "Speaker Id",
+          "type": "integer"
+        },
+        "cluster_id": {
+          "title": "Cluster Id",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "status": {
+          "default": "unknown",
+          "enum": [
+            "unknown",
+            "verified"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "speaker_id",
+        "cluster_id"
+      ],
+      "title": "AttributionEvidence",
+      "type": "object"
+    },
+    "AudioManifest": {
+      "properties": {
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "asset_uuid": {
+          "format": "uuid",
+          "title": "Asset Uuid",
+          "type": "string"
+        },
+        "item_uuid": {
+          "format": "uuid",
+          "title": "Item Uuid",
+          "type": "string"
+        },
+        "audio_hash": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Audio Hash",
+          "type": "string"
+        },
+        "manifest_revision": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Manifest Revision",
+          "type": "string"
+        },
+        "duration_ms": {
+          "exclusiveMinimum": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "channels": {
+          "exclusiveMinimum": 0,
+          "title": "Channels",
+          "type": "integer"
+        },
+        "coverage": {
+          "const": "complete",
+          "title": "Coverage",
+          "type": "string"
+        },
+        "timeline_status": {
+          "enum": [
+            "verified",
+            "estimated",
+            "uncertain",
+            "unavailable"
+          ],
+          "title": "Timeline Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset_uuid",
+        "item_uuid",
+        "audio_hash",
+        "manifest_revision",
+        "duration_ms",
+        "channels",
+        "coverage",
+        "timeline_status"
+      ],
+      "title": "AudioManifest",
+      "type": "object"
+    },
+    "AudioTurn": {
+      "properties": {
+        "start_ms": {
+          "minimum": 0,
+          "title": "Start Ms",
+          "type": "integer"
+        },
+        "end_ms": {
+          "minimum": 0,
+          "title": "End Ms",
+          "type": "integer"
+        },
+        "id": {
+          "exclusiveMinimum": 0,
+          "title": "Id",
+          "type": "integer"
+        },
+        "speaker": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Speaker"
+        },
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "first_word": {
+          "minimum": 0,
+          "title": "First Word",
+          "type": "integer"
+        },
+        "word_count": {
+          "exclusiveMinimum": 0,
+          "title": "Word Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start_ms",
+        "end_ms",
+        "id",
+        "speaker",
+        "text",
+        "first_word",
+        "word_count"
+      ],
+      "title": "AudioTurn",
+      "type": "object"
+    },
+    "Interval": {
+      "properties": {
+        "start_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Start Ms"
+        },
+        "end_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "End Ms"
+        }
+      },
+      "required": [
+        "start_ms",
+        "end_ms"
+      ],
+      "title": "Interval",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "recording_key": {
+      "title": "Recording Key",
+      "type": "string"
+    },
+    "source_kind": {
+      "const": "asr_audio",
+      "default": "asr_audio",
+      "title": "Source Kind",
+      "type": "string"
+    },
+    "audio": {
+      "$ref": "#/$defs/AudioManifest"
+    },
+    "asr": {
+      "$ref": "#/$defs/ASRJob"
+    },
+    "language": {
+      "const": "en",
+      "default": "en",
+      "title": "Language",
+      "type": "string"
+    },
+    "editorial_status": {
+      "const": "unreviewed",
+      "default": "unreviewed",
+      "title": "Editorial Status",
+      "type": "string"
+    },
+    "speech_coverage": {
+      "const": "unverified",
+      "default": "unverified",
+      "title": "Speech Coverage",
+      "type": "string"
+    },
+    "public": {
+      "const": false,
+      "default": false,
+      "title": "Public",
+      "type": "boolean"
+    },
+    "speakers": {
+      "items": {
+        "$ref": "#/$defs/AttributionEvidence"
+      },
+      "title": "Speakers",
+      "type": "array"
+    },
+    "turns": {
+      "items": {
+        "$ref": "#/$defs/AudioTurn"
+      },
+      "minItems": 1,
+      "title": "Turns",
+      "type": "array"
+    },
+    "gaps": {
+      "items": {
+        "$ref": "#/$defs/Interval"
+      },
+      "title": "Gaps",
+      "type": "array"
+    }
+  },
+  "required": [
+    "recording_key",
+    "audio",
+    "asr",
+    "speakers",
+    "turns",
+    "gaps"
+  ],
+  "title": "TranscriptRevision",
+  "type": "object"
+}

@@ -193,6 +193,7 @@ def execute(
     budget=None,
     transport=None,
     poll_seconds=1800,
+    before_trial=None,
 ):
     if not inputs or not providers or not set(providers) <= PROVIDERS.keys():
         raise ValueError("explicit provider and sample allowlists required")
@@ -224,6 +225,8 @@ def execute(
             follow_redirects=False,
         ) as http:
             for audio, info in pairs:
+                if before_trial:
+                    before_trial(info)
                 trial(db, root, http, audio, info, keys[info["provider"]], poll_seconds)
                 state = lookup(db, info["job"])["state"]
                 if state in ("uncertain", "failed", "partial"):

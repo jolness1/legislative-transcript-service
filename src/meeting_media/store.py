@@ -20,7 +20,7 @@ def connect(root: Path):
     db.execute("PRAGMA journal_mode=WAL")
     db.execute("PRAGMA foreign_keys=ON")
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    for migration in range(version + 1, 3):
+    for migration in range(version + 1, 4):
         db.executescript(
             "BEGIN IMMEDIATE;"
             + Path(__file__).with_name(f"{migration:03}.sql").read_text()

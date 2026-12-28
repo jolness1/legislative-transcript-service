@@ -228,7 +228,11 @@ async def collect(t, master, fetch, progress, *, fresh=False):
                 raise
     else:
         raise Missing("no supported finite audio rendition")
-    if abs(segments[-1].end - t.duration * 1000) > 2000:
+    # Some interim item records omit duration. Require a finite, bounded VOD
+    # and verify its decoded duration against the complete playlist below.
+    if t.duration is None and not 0 < segments[-1].end <= 36_000_000:
+        raise Missing("unsupported archive length")
+    if t.duration is not None and abs(segments[-1].end - t.duration * 1000) > 2000:
         raise Missing("wrong archive duration")
     manifest = {
         "master": digest(sanitize_manifest(master_data)),

@@ -1,0 +1,67 @@
+{
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "asset_uuid": {
+      "format": "uuid",
+      "title": "Asset Uuid",
+      "type": "string"
+    },
+    "item_uuid": {
+      "format": "uuid",
+      "title": "Item Uuid",
+      "type": "string"
+    },
+    "audio_hash": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Audio Hash",
+      "type": "string"
+    },
+    "manifest_revision": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Manifest Revision",
+      "type": "string"
+    },
+    "duration_ms": {
+      "exclusiveMinimum": 0,
+      "title": "Duration Ms",
+      "type": "integer"
+    },
+    "channels": {
+      "exclusiveMinimum": 0,
+      "title": "Channels",
+      "type": "integer"
+    },
+    "coverage": {
+      "const": "complete",
+      "title": "Coverage",
+      "type": "string"
+    },
+    "timeline_status": {
+      "enum": [
+        "verified",
+        "estimated",
+        "uncertain",
+        "unavailable"
+      ],
+      "title": "Timeline Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "asset_uuid",
+    "item_uuid",
+    "audio_hash",
+    "manifest_revision",
+    "duration_ms",
+    "channels",
+    "coverage",
+    "timeline_status"
+  ],
+  "title": "AudioManifest",
+  "type": "object"
+}

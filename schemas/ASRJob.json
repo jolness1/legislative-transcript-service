@@ -1,0 +1,66 @@
+{
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "job": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Job",
+      "type": "string"
+    },
+    "provider": {
+      "title": "Provider",
+      "type": "string"
+    },
+    "model": {
+      "title": "Model",
+      "type": "string"
+    },
+    "config_hash": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Config Hash",
+      "type": "string"
+    },
+    "raw_hash": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Raw Hash",
+      "type": "string"
+    },
+    "normalized_hash": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Normalized Hash",
+      "type": "string"
+    },
+    "provider_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Provider Id"
+    },
+    "completed_at": {
+      "format": "date-time",
+      "title": "Completed At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "job",
+    "provider",
+    "model",
+    "config_hash",
+    "raw_hash",
+    "normalized_hash",
+    "provider_id",
+    "completed_at"
+  ],
+  "title": "ASRJob",
+  "type": "object"
+}
