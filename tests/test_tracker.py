@@ -315,7 +315,7 @@ def test_existing_caption_database_migration(tmp_path):
             (ASSET, "caption", AT, "complete", "verified", 1, 2, "hash"),
         )
     upgraded = connect(tmp_path)
-    assert upgraded.execute("PRAGMA user_version").fetchone()[0] == 3
+    assert upgraded.execute("PRAGMA user_version").fetchone()[0] == 4
     assert upgraded.execute("SELECT revision FROM transcript_revisions").fetchone()[0] == "caption"
     assert not upgraded.execute("SELECT * FROM canonical_heads").fetchall()
     upgraded.close()

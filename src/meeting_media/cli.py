@@ -8,6 +8,7 @@ from uuid import uuid4
 import httpx
 import typer
 
+from .attribution_cli import app as attribution_app
 from .bench_cli import audio, benchmark
 from .canonical_cli import app as canonical_app
 from .canonical_cli import serve
@@ -17,6 +18,7 @@ from .replay import replay as load_capture
 from .store import Queue, connect
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
+app.add_typer(attribution_app, name="attribution")
 app.add_typer(audio, name="audio")
 app.add_typer(benchmark, name="benchmark")
 app.add_typer(canonical_app, name="canonical")
@@ -46,6 +48,13 @@ def replay(ctx: typer.Context, bundle: Annotated[Path, typer.Option(exists=True)
 def status(ctx: typer.Context):
     """Report local state and unresolved work."""
     db = connect(ctx.obj.root)
+    from .references import health
+
+    typer.echo("reference_sync " + json.dumps(health(db, ctx.obj.reference_minutes)))
+    typer.echo(
+        "reference_refresh "
+        + json.dumps([r[0] for r in db.execute("SELECT session FROM reference_refresh")])
+    )
     for table, column in [
         ("jobs", "state"),
         ("audio_work", "state"),

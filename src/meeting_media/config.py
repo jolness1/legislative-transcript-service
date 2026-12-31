@@ -11,6 +11,8 @@ class Settings(BaseModel):
     environment: Literal["development", "production", "fixtures"]
     session_id: Literal[3]
     primary_asr: Literal["elevenlabs"] = "elevenlabs"
+    reference_base: str | None = None
+    reference_minutes: PositiveInt = 20
     pre_session_start: date
     nonstanding_codes: tuple[str, ...]
     max_pages: PositiveInt = 50

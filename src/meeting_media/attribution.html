@@ -1,0 +1,147 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Private speaker assessment</title>
+<style>
+body{max-width:1100px;margin:auto;background:#f3f5f0;padding:2vw;color:#173932;font:16px/1.5 system-ui}
+header,nav,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}h1{font-size:22px;margin-right:auto}
+input,button,select,textarea{border:1px solid #a2b9ad;border-radius:6px;font:inherit;padding:6px;max-width:100%;box-sizing:border-box}
+button{color:white;background:#165947;cursor:pointer}button:disabled{opacity:.5}
+section{background:white;padding:15px;border-radius:12px;margin:12px auto}h2{font-size:19px;margin:4px auto}
+small{color:#4d655a}audio{width:100%}#player{position:sticky;top:0;z-index:1;border-bottom:3px solid #146652}
+#turns{max-height:40vh;overflow:auto}#turns p{border-top:1px solid #ddd;padding:10px;margin:0}
+#turns p.active{background:#e3f5ef}#info{overflow-wrap:anywhere}#feedback{color:#9d3806}button.alt{background:#d6eae3;color:#18483d}
+</style>
+<header><h1></h1><button id="resume" class="alt">Resume JSON</button><input type="file" hidden id="file" accept=".json"><button id="save">Save progress</button></header>
+<p id="intro"></p>
+<section id="player"><nav><button id="prev">←</button><select id="pick"></select><button id="next">→</button><small id="duration"></small></nav>
+<audio controls></audio><div class="row" id="samples"></div></section>
+<section id="info" hidden></section>
+<section><div id="turns"></div><div class="row"><button id="all" class="alt">Select cluster</button><button id="none" class="alt">Clear</button><b id="scope"></b></div></section>
+<section><div id="form"></div><p id="feedback" role="status"></p><button id="add">Record selection</button></section>
+<section><h2 id="summary"></h2><div id="history"></div></section>
+<script>
+const {source,run,audio,assisted,predictions:p,previous,decisions}=__PAYLOAD__;
+const $=s=>document.querySelector(s), player=$('audio'), turns=source.turns;
+player.src=audio;
+const el=(parent,type,text='')=>{const e=document.createElement(type);parent.append(e);e.textContent=text;return e};
+const button=(parent,label,fn)=>{const b=el(parent,'button',label);b.onclick=fn;return b};
+const tm=ms=>new Date(ms).toISOString().slice(11,19);
+const turn=id=>turns[id-1];
+const groups=assisted?p.groups.slice().sort((a,b)=>Number(b.conflict)-Number(a.conflict)||b.duration_ms-a.duration_ms):
+ [...new Set(turns.map(t=>t.speaker))].map(s=>({speaker:s,turns:turns.filter(t=>t.speaker===s).map(t=>t.id)}));
+const selected=new Set();
+const data=assisted?{version:1,run,previous,reviewer:'',seconds:0,edits:[]}:{version:1,run,labels:[]};
+const entries=()=>assisted?data.edits:data.labels;
+let dirty=false,start=Date.now(),pos=0;
+$('h1').textContent=assisted?'Assisted review':'Independent listening';
+$('#intro').textContent=assisted?'Preview the selected turns before recording a decision. Use Split for a subset. Change clusters without clearing the selection to link several. Claim decisions apply only to the selected evidence event. Save the JSON before closing.':'Listen before assigning a recurring anonymous person code. Add a name only when independently known. Choose individual turns and save as often as needed. Names and proposals are hidden.';
+groups.forEach((g,i)=>el($('#pick'),'option',(i+1)+' / '+groups.length+' · Cluster '+(g.speaker??'?')+(g.conflict?' · conflict':'')).value=i);
+const field=(label,id,options)=>{
+ const wrap=el($('#form'),'p'),l=el(wrap,'label',label+' '),v=el(l,options?'select':'input');v.id=id;
+ if(options)for(const opt of options)el(v,'option',opt);return v
+};
+if(assisted){
+ field('Reviewer','reviewer');
+ field('Decision','action',['confirm','correct','reject','unknown','split','link','mixed','undo']);
+ field('Target','field',['identity','organization','capacity','stance','scope','name','spelling','occurrence']);
+ field('Identity · search by ID','identity').setAttribute('list','ids');
+ const list=el($('#form'),'datalist');list.id='ids';
+ for(const [key,obj] of Object.entries(p.people))el(list,'option',obj.name).value=key;
+ field('New private name for correct, split or link','local');
+ field('Claim event ID','event');field('Corrected claim','value');field('Reason or evidence','reason');
+}else{
+ field('Person code','person');field('Name if known','name');field('Class','kind',['unknown','legislator','staff','witness']);field('Exclusion reason if needed','exclude')
+}
+function scope(){
+ const ids=[...selected].sort((a,b)=>a-b);
+ $('#scope').textContent=ids.length+' turns · '+(ids.reduce((a,i)=>a+turn(i).end_ms-turn(i).start_ms,0)/1000).toFixed(1)+'s';
+ $('#scope').title=ids.join(', ');
+ $('#add').disabled=!ids.length
+}
+function play(id){
+ const t=turn(id);player.currentTime=Math.max(0,(t.start_ms-source.origin)/1000-1);
+ player.ontimeupdate=()=>{if(player.currentTime*1000+source.origin>t.end_ms+1000)player.pause()};
+ player.play();document.getElementById('t'+id)?.scrollIntoView({block:'nearest'})
+}
+function draw(n){
+ player.pause();pos=n;$('#pick').value=n;
+ const g=groups[n],ids=g.turns,info=$('#info'),samples=$('#samples');
+ $('#prev').disabled=!n;$('#next').disabled=n===groups.length-1;
+ samples.replaceChildren();info.replaceChildren();
+ for(const [label,id] of [['Early',ids[0]],['Middle',ids[Math.floor(ids.length/2)]],['Late',ids.at(-1)]])button(samples,label+' · '+tm(turn(id).start_ms),()=>play(id));
+ $('#duration').textContent=ids.length+' turns · '+(ids.reduce((a,i)=>a+turn(i).end_ms-turn(i).start_ms,0)/1000).toFixed(1)+' s';
+ if(assisted){
+  info.hidden=false;
+  const v=g.variants.recognition;
+  el(info,'h2',v.status+' · '+v.reason);
+  for(const c of v.alternatives){
+   const line=el(info,'p');
+   button(line,p.people[c.identity].name,()=>$('#identity').value=c.identity);
+   el(line,'span',' '+c.identity+' · '+JSON.stringify(c.features)+' · supporting events '+c.support.join(', ')+' · contrary '+c.contrary.join(', '));
+  }
+  for(const e of p.events.filter(e=>e.speaker===g.speaker||g.events.includes(e.id))){
+   const line=el(info,'p');button(line,'#'+e.id+' · '+tm(e.start_ms),()=>play(e.turn));
+   el(line,'span',' '+e.type+' · '+JSON.stringify(e.value)+' · turn '+e.turn+' · occurrence '+(e.occurrence??'?')+(e.conflicts.length?' · conflicts '+e.conflicts:''));
+   if(e.type==='testimony')button(line,'Select claim',()=>{selected.clear();selected.add(e.turn);$('#event').value=e.id;$('#field').value='organization';draw(pos)});
+  }
+  for(const d of new Set(decisions.filter(d=>d.turns.some(i=>ids.includes(i))).map(d=>JSON.stringify(d))))el(info,'small',d);
+ }
+ const box=$('#turns');box.replaceChildren();
+ for(const id of ids){
+  const t=turn(id),r=el(box,'p');r.id='t'+id;
+  const c=el(r,'input');c.type='checkbox';c.checked=selected.has(id);c.onchange=()=>{if(c.checked)selected.add(id);else selected.delete(id);scope()};
+  button(r,'▶ '+tm(t.start_ms)+' · '+id,()=>play(id));
+  if(assisted){
+   el(r,'span',' '+t.text);
+   const d=el(r,'details');el(d,'summary','Surrounding turns');
+   for(const x of turns.slice(Math.max(0,id-3),id+2)){button(d,tm(x.start_ms),()=>play(x.id));el(d,'p',(x.speaker??'?')+' · '+x.text)}
+  }
+ }
+ box.scrollTop=0;scope();historyList()
+}
+function historyList(){
+ $('#summary').textContent=entries().length+' pending records · '+(assisted?'review v'+previous:'independent');
+ const list=$('#history');list.replaceChildren();
+ entries().forEach((d,i)=>{const row=el(list,'p');button(row,'Remove',()=>{entries().splice(i,1);dirty=true;historyList()});el(row,'span',' '+JSON.stringify(d))});
+}
+$('#pick').onchange=e=>draw(+e.target.value);$('#prev').onclick=()=>draw(pos-1);$('#next').onclick=()=>draw(pos+1);
+$('#all').onclick=()=>{groups[pos].turns.forEach(i=>selected.add(i));draw(pos)};
+$('#none').onclick=()=>{selected.clear();draw(pos)};
+$('#add').onclick=()=>{
+ const ids=[...selected].sort((a,b)=>a-b),error=msg=>$('#feedback').textContent=msg;
+ if(assisted){
+  const action=$('#action').value,field=$('#field').value,reason=$('#reason').value.trim(),claim=field!=='identity';
+  const local_name=!claim&&['correct','split','link'].includes(action)?$('#local').value.trim()||null:null;
+  const identity=claim||local_name||['unknown','mixed','undo'].includes(action)?null:$('#identity').value.trim();
+  const event=claim?Number($('#event').value):null;
+  if(!reason||identity!==null&&!Object.hasOwn(p.people,identity))return error('Enter a reason and select an identity when needed.');
+  if(claim&&(ids.length!==1||p.events[event-1]?.type!=='testimony'||p.events[event-1]?.turn!==ids[0]))return error('Use Select claim on one testimony event.');
+  if(data.edits.some(e=>e.field===field&&e.event===event&&e.turns.some(t=>selected.has(t))))return error('Remove the overlapping pending decision first.');
+  if(!confirm(action+' · '+field+' · '+$('#scope').textContent+' · turns '+ids.join(', ')))return;
+  data.edits.push({action,field,turns:ids,identity,local_name,event,reason,value:claim&&action==='correct'?$('#value').value:null});
+  for(const k of ['identity','local','event','value','reason'])$('#'+k).value='';
+ }else{
+  const label={person:$('#person').value.trim()||null,name:$('#name').value.trim()||null,kind:$('#kind').value,exclude:$('#exclude').value.trim()||null};
+  if(!label.person&&!label.name&&!label.exclude)return error('Enter a person code, name or exclusion.');
+  if(data.labels.some(l=>selected.has(l.turn)))return error('Remove previous entries for these turns first.');
+  for(const id of ids)data.labels.push({...label,turn:id});
+ }
+ dirty=true;selected.clear();error('Recorded locally. Save progress before closing.');draw(pos)
+};
+$('#save').onclick=()=>{
+ if(assisted){data.reviewer=$('#reviewer').value.trim();if(!data.reviewer)return alert('Enter reviewer');data.seconds+=Math.round((Date.now()-start)/1000);start=Date.now()}
+ const a=document.createElement('a');a.download=assisted?'speaker-decisions.json':'independent-labels.json';
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.click();dirty=false;setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+};
+$('#resume').onclick=()=>$('#file').click();
+$('#file').onchange=async e=>{
+ try{
+  const x=JSON.parse(await e.target.files[0].text());
+  if(x.version!==1||x.run!==run||x.previous!==previous||!Array.isArray(assisted?x.edits:x.labels))throw Error();
+  if(dirty&&!confirm('Replace pending local work?'))return;
+  if(assisted){data.edits=x.edits;data.seconds=x.seconds;$('#reviewer').value=x.reviewer}else data.labels=x.labels;
+  start=Date.now();dirty=false;historyList()
+ }catch{alert('Choose progress for this exact run, mode and version.')}
+};
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=true}};
+draw(0)
+</script></html>
