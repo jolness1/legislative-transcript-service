@@ -12,17 +12,17 @@ dir=.state/benchmark/attribution
 snap=$(mm sync --benchmark --session 2 --local reference-v1-handoff)
 run=$(mm propose --benchmark --snapshot "$snap" --meeting-file reference-v1-handoff/meeting-97.json)
 floor=$(mm propose --benchmark --floor --snapshot "$snap")
-old=cfc15e2a92e8def37aa50e4906faf6ddd33321b2b850e39e648415ff9104df08
-old_floor=0ccc631e4648f58557f94ecf0238839d4ed26a39d7213944d28a7ffa1adb83a9
+old=5f7161281ac68d08df14786b2a49c1fcc10529a82af7c486dd76249c184e9c15
+old_floor=77df539590aafdd0d629d60422e9afaa37a8bd0d13a81a451fb246d78355652d
 for id in "$run" "$floor"; do
   mm worksheet "$id" --benchmark
   mm worksheet "$id" --benchmark --assisted
 done
-mm report "$run" --benchmark --compare-to "$old" --output "$dir/$run-comparison.json"
+mm report "$run" --benchmark --compare-to "$old" --labels "$dir/judiciary-reviewed-v2/labels.json" --output "$dir/$run-comparison.json"
 mm report "$floor" --benchmark --compare-to "$old_floor" --output "$dir/$floor-comparison.json"
 ```
 
-Comparison requires the earlier frozen runs in the same private ledger. Omit --compare-to and choose another output path on a fresh machine. The meeting supplement binds hearing 154 to HB 121 by session and ID. Its estimated bounds come from the selected clip. No meeting supplement applies to the floor sample. The roster includes session-wide leads even for people outside this committee. A matching observed role carries no proof of attendance. Observed-only identities remain ineligible for private API display.
+The hearing command uses the corrected owner labels. Omit --labels for coverage only. Comparison requires the earlier frozen runs in the same private ledger. Omit --compare-to and choose another output path on a fresh machine. The meeting supplement binds hearing 154 to HB 121 by session and ID. Its estimated bounds come from the selected clip. No meeting supplement applies to the floor sample. The roster includes session-wide leads even for people outside this committee. A matching observed role carries no proof of attendance. Observed-only identities remain ineligible for private API display.
 
 Open the printed independent page first. Early, Middle and Late play short samples. Click a numbered turn to hear it in full before labeling. Save each recording's progress separately. After independent listening, open the assisted page. The quick buttons cover the whole cluster. Use checkboxes and the form for subsets. Review spelling previews an individual name change. It does not assign a speaker. Accepted spelling edits appear after import in the private report and a newly generated assisted worksheet. They do not alter API text. If an HTML template changes, the command prints a new filename to preserve the older page.
 
@@ -31,6 +31,16 @@ For example, save the hearing labels as independent-labels.json under the direct
 ```sh
 mm report "$run" --benchmark --compare-to "$old" --labels "$dir/independent-labels.json" --output "$dir/$run-labeled.json"
 ```
+
+### Focused assisted review
+
+The Organizations filter opens on exchanges with named organizations. Play the evidence and check the speaker’s own statement. A role such as attorney or director is separate from speaking on behalf of a named organization. A stance belongs to the speaker in that exchange. Confirm, edit or reject individual fields. Confirming a claimed name in a testimony card records the introduction only. Use the separate speaker buttons to assign turns. A blank or unknown stance needs independent evidence. Save progress downloads the decision batch.
+
+The Legislators filter shows proposals and leads, including ambiguous seats. Play recognition and reply together. A matching district, a matching official sponsor, a compatible self-name and an explicit presenter statement can yield a private proposal. Neither a title nor a sound-alike address verifies anyone. Confirm only a checked subset when unsure. All exchanges includes unnamed intervals.
+
+Rules-4 uses recording-local exchanges. A microphone label change, long pause, section boundary or recognition can end an exchange. A short time warning or a prompt to spell a surname may interrupt a witness without assigning that witness to the intervening chair turn. Introduction evidence can span up to three adjacent turns. No previous hearing establishes who is speaking, their current client, employment or lobbying status. Keep prior batches on the original run. Never change the run ID on an assisted download to import it into a new run.
+
+The private report includes extracted and independently reviewed testimony fields, evidence offsets and proposed legislator leads. Compare by_class on the same reviewed turns. Earlier dispositions count clusters while current ones count exchanges. Do not compare those counts as people. Keep results on examples used to develop rules separate from held-out testing.
 
 ## Optional replay without reference data
 
@@ -63,7 +73,7 @@ mm worksheet "$run" --benchmark --assisted
 mm report "$run" --benchmark --labels "$dir/independent-labels.json" --output "$dir/reviewed-report.json"
 ```
 
-Save each download at the indicated path or substitute its actual location. Generated files are never overwritten with different content. Assistance exposes evidence and suggestions. Review introductions and contradictions before using Select cluster. Confirm requires the proposed identity. Correct can select a roster ID or add a private name. Split selects part of a cluster. Link keeps selections across clusters. Reusing a typed identity also groups those turns. Reject leaves the selection unknown. Mixed withholds the entire turn. Optional mixed words are a half-open source word index pair. Undo supersedes the previous imported decision on the selection. Remove handles pending edits. Select claim records testimony separately for each occurrence, organization, capacity, scope, stance, name or spelling. Corrections use personal, organization or unknown for capacity, bill, amendment or unknown for scope, and support, opposition, conditional, mixed, informational or unknown for stance. Review time uses elapsed worksheet time between saves, including idle time.
+Save each download at the indicated path or substitute its actual location. Generated files are never overwritten with different content. Assistance exposes evidence and suggestions. Review introductions and contradictions before using Select exchange. Confirm requires the proposed identity. Correct can select a roster ID or add a private name. Split selects part of an exchange. Link keeps selections across clusters. Reusing a typed identity also groups those turns. Reject leaves the selection unknown. Mixed withholds the entire turn. Optional mixed words are a half-open source word index pair. Undo supersedes the previous imported decision on the selection. Remove handles pending edits. Select claim records testimony separately for each occurrence, organization, capacity, scope, stance, name or spelling. Corrections use personal, organization, role or unknown for capacity, bill, amendment or unknown for scope, and support, opposition, conditional, mixed, informational or unknown for stance. Review time uses elapsed worksheet time between saves, including idle time.
 
 Import checks the frozen run hash and previous review version in one transaction. A failed batch changes nothing. Regenerate assisted mode after imports. The report compares cumulative rules and human decisions separately. Whole-turn durations count each concurrent turn once. Anonymous segmentation contributes to merges and splits. Precision excludes turns without independent names or typed IDs. Unknown denominators produce null. People counts require independent person codes or typed IDs. Private errors include recording offsets. Coverage on a sample does not establish accuracy across a hearing.
 
@@ -87,7 +97,7 @@ release=$(mm activate "$run" "$version")
 mm revoke "$release" "Review withdrawn"
 ```
 
-Set asset to the eligible archive UUID. Activation explicitly selects an imported version. Reactivate an earlier permitted version for rollback. Revocation permanently disables that release. Refresh requests from missing official bill IDs coalesce until sync. Stale bills lose sponsor weight after two cycles and roster roles lose weight after 24 hours. Daily unconditional manifest checks rely on Tracker for upstream observation times. Status distinguishes observations from successful local checks. Changed data require a new proposal. Reused groups have matching input dependencies. Recheck clusters are flagged in the report. Old decisions remain on their original run. Start new review for every new ASR revision.
+Set asset to the eligible archive UUID. Activation explicitly selects an imported version. Reactivate an earlier permitted version for rollback. Revocation permanently disables that release. Refresh requests from missing official bill IDs coalesce until sync. Stale bills lose sponsor weight after two cycles and roster roles lose weight after 24 hours. Daily unconditional manifest checks rely on Tracker for upstream observation times. Status distinguishes observations from successful local checks. Changed data require a new proposal. Reused groups have matching input dependencies. Recheck exchanges are flagged in the report. Old decisions remain on their original run. Start new review for every new ASR revision.
 
 For a dated historical export set mirror to the directory containing reference/v1 and pin explicitly. The benchmark never follows a current pointer.
 

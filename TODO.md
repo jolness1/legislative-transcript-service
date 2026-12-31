@@ -17,9 +17,10 @@ Keep original text, audio times, word references and turn IDs immutable. Display
 - [x] Use observed session names as review leads. All exported terms and memberships are observed on Dec 31, 2026. They do not prove attendance or who occupied a seat on a particular day. Fourteen historical seats have competing rows. Require corroboration and flag conflicts. Never backdate observed terms or auto-verify a chair, sponsor or witness.
 - [x] Keep name spelling corrections separate from speaker identity. Cite the original text and require a distinct editorial decision.
 - [x] Freeze new predictions for Judiciary and the held-out Senate floor clip using saved audio and results only. Compare coverage against rules-2. Record failures and unknowns. Generate independent and assisted review pages with context, samples, affected scope and fast decisions.
-- [ ] **Stop for owner review.** Preserve any independent labels. Listen blind first, then inspect assisted proposals. Check early/middle/late appearances, conflicts, split clusters and namesakes. Save separate JSON downloads. No need to listen to the whole hearing. Only label turns actually checked.
-- [ ] Once independent labels arrive, compare the same turns across frozen runs. Check input identity before copying labels into a new file. Report named precision/recall, people recovered, duration, false names, merges/splits, abstentions and review cost. Report sample exclusions and unreviewed coverage. Do not generalize from selected highlights.
-- [ ] Review errors with the owner before changing thresholds or activating real mappings. Ask Tracker for documented effective bounds on contested seats and chair handoffs where needed. Decide whether reviewed observed identities can ever be released. Until then require effective terms.
+- [x] Owner reviewed 177 turns and corrected the reference, saved under .state/benchmark/attribution/judiciary-reviewed-v2. Preserve original labels and the separate chair decisions. No automatic transfer of reviews between runs.
+- [x] Rules-4 scopes names to exchanges and separates organization, role, capacity and stance. Compare results below on the corrected sample. Development data informed these rules.
+- [ ] Prioritize organization evidence and legislator recognition. Review the short list before relaxing any thresholds. Keep prior chair decisions scoped to their checked turns. Resolve conflicting seats with Tracker before any release. A repeated witness can change clients. Never infer lobbying status from a role.
+- [ ] Validate on an ordinary shorter committee hearing with independently checked affiliations before generalizing. The Senate excerpt only checks behavior in a different setting. Do not request more transcription without approval.
 
 ### Evidence to preserve
 
@@ -27,16 +28,13 @@ Keep original text, audio times, word references and turn IDs immutable. Display
 - Baseline run IDs are `cfc15e2a92e8def37aa50e4906faf6ddd33321b2b850e39e648415ff9104df08` and `0ccc631e4648f58557f94ecf0238839d4ed26a39d7213944d28a7ffa1adb83a9`. Private files live in .state/benchmark/attribution. Previous transcription flags do not establish speaker identity.
 - Keep new ASR jobs, vendor calls, voice identification, F7 LLM experiments and public release deferred. Summarization comes later. Preserve quote links and invalidate named derivatives on mapping changes.
 
-### Current replay · rules-3
+### Current replay · rules-4
 
-The [offline replay instructions](docs/speaker-attribution.md#bundled-tracker-handoff) regenerate both pairs of pages and print the current paths. Open the generated independent HTML first. Nothing needs to be dropped into it. The local snapshot ID is `bb8640e485532247447b60deb97ad050bd7eff9e1a39b3d2f45866b2c8e6cf63`.
+See [offline replay instructions](docs/speaker-attribution.md#bundled-tracker-handoff). Frozen inputs and private reports are under .state/benchmark/attribution. Open worksheets/{run}/summary.html for the local hearing comparison or assisted-0.html for decisions.
 
-| Run in .state/benchmark/attribution/worksheets | Roster leads | Proposed turns |
-| --- | --- | --- |
-| Judiciary `5f7161281ac68d08df14786b2a49c1fcc10529a82af7c486dd76249c184e9c15` | 13 clusters | 431 / 1,645 |
-| Senate `77df539590aafdd0d629d60422e9afaa37a8bd0d13a81a451fb246d78355652d` | 1 cluster | 0 / 13 |
-
-The number of proposed turns was unchanged. The hearing also has 34 spelling suggestions and two ambiguous clusters. Review proposals are private. The report's corrected_turns contains individually approved reading copies only. Current accuracy and reviewer time are unknown.
+- Snapshot `bb8640e485532247447b60deb97ad050bd7eff9e1a39b3d2f45866b2c8e6cf63`.
+- Judiciary `2e0a16fcaf296725b656be875527a7eb7118a12e254100eccb0313e9b5649663`. Compared with rules-3, correct names increased from 30 to 94 on 177 labeled turns. Proposed names decreased from 431 to 386 across the full hearing. The 13 organization exchanges have no independent affiliation scores.
+- Senate `7bbb7d9c7c13a258377bf90e2cd10dea66d5a9cbec3362be38946bbb53744dee`. One recognition lead and no proposals. No independent labels.
 
 ## After Capitol Tracker deploys
 

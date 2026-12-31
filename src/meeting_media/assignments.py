@@ -192,11 +192,11 @@ def propose(db, source, minutes=20, pin=None, clock=None):
         source, pair, stale, json.loads(previous[0]) if previous else None
     )
     if previous:
-        prior_groups = {g["speaker"]: g["dependency"] for g in json.loads(previous[0])["groups"]}
-        predictions["hints"]["recheck_clusters"] = [
-            g["speaker"]
+        prior_groups = {g["turns"][0]: g["dependency"] for g in json.loads(previous[0])["groups"]}
+        predictions["hints"]["recheck_exchanges"] = [
+            g["exchange"]
             for g in predictions["groups"]
-            if g["dependency"] != prior_groups.get(g["speaker"])
+            if g["dependency"] != prior_groups.get(g["turns"][0])
         ]
     with db:
         db.execute(
@@ -240,6 +240,7 @@ class Edit(Strict):
     field: Literal[
         "identity",
         "organization",
+        "role",
         "stance",
         "occurrence",
         "capacity",
@@ -353,7 +354,7 @@ def submit(db, raw):
                 if edit.action == "correct":
                     require(edit.value and edit.value.strip())
                     options = {
-                        "capacity": {"personal", "organization", "unknown"},
+                        "capacity": {"personal", "organization", "role", "unknown"},
                         "scope": {"amendment", "bill", "unknown"},
                         "stance": {
                             "support",

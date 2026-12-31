@@ -364,3 +364,144 @@ def test_spelling_and_comparison(env):
     assert stats["current"]["reviewed"] == stats["baseline"]["reviewed"] == 1
     with pytest.raises(ValueError):
         assessment.compare(db, one, a.propose(db, src | {"revision": "other"}, clock=NOW), raw)
+
+
+def test_sponsor_requires_independent_evidence_and_stays_local(env):
+    _, _, src, pair = env
+    intro = "My name is Alex Exampel. I represent House District 39."
+    text = intro + " Thank you for the opportunity to introduce this bill."
+    data = sample(src, (1, text), (1, "My opening remarks."), (2, "Next."), (1, "Another person."))
+    groups = rules.infer(data, pair)["groups"]
+    assert groups[0]["turns"] == [1, 2] and groups[0]["variants"]["recognition"]["identity"] == ALEX
+    assert groups[0]["variants"]["committee"]["identity"] is None
+    assert groups[-1]["variants"]["recognition"]["identity"] is None
+    for weak in (
+        intro,
+        text.replace("House District 39", "my neighbors"),
+        text.replace("Alex Exampel", "Bob Jones"),
+    ):
+        assert (
+            rules.infer(sample(src, (1, weak)), pair)["groups"][0]["variants"]["recognition"][
+                "identity"
+            ]
+            is None
+        )
+    stale = {"roster": False, "bills": True}
+    assert (
+        rules.infer(data, pair, stale)["groups"][0]["variants"]["recognition"]["identity"] is None
+    )
+    pair["roster"]["legislators"].append(
+        pair["roster"]["legislators"][0] | {"id": 102, "name": "Bob Jones"}
+    )
+    assert rules.infer(data, pair)["groups"][0]["variants"]["recognition"]["status"] == "ambiguous"
+
+
+@pytest.mark.parametrize(
+    "intro",
+    [
+        "Jamie Stone, S-T-O-N-E. A book says this.",
+        "My name is Jamie Stone. That's S-T-O-N-E. I wrote this.",
+        "For the record, Jamie Stone, uh, S-T-O-N-E.",
+        "My name is Jamie, J-A-M-I-E, Stone, S-T-O-N-E.",
+    ],
+)
+def test_spelled_introductions(env, intro):
+    out = rules.infer(sample(env[2], (1, intro)))
+    key = out["groups"][0]["variants"]["recognition"]["identity"]
+    assert out["people"][key]["name"] == "Jamie Stone"
+
+
+@pytest.mark.parametrize(
+    "interruption,reply,joined",
+    [
+        ("One minute.", "My next reason.", True),
+        ("One minute.", "My name is Pat Jones.", False),
+        ("Next opponent.", "Another issue.", False),
+        ("Please spell your last name.", "Stone, S-T-O-N-E.", True),
+        ("Recess.", "Another issue.", False),
+    ],
+)
+def test_short_procedural_interruption(env, interruption, reply, joined):
+    out = rules.infer(sample(env[2], (1, "My name is Jamie Stone."), (2, interruption), (1, reply)))
+    assert out["groups"][0]["turns"] == ([1, 3] if joined else [1])
+    assert sorted(t for g in out["groups"] for t in g["turns"]) == [1, 2, 3]
+    if interruption.startswith("Please"):
+        assert out["groups"][0]["variants"]["recognition"]["identity"]
+
+
+def test_roles_representation_and_review_are_independent(env):
+    db, _, src, _ = env
+    data = sample(
+        src,
+        (1, "Good morning. Jamie Stone, S-T-O-N-E. I serve as legal counsel for"),
+        (1, "Example Foundation, here to express our strong support for HB 12."),
+        (2, "I am Alex Jones here on behalf of Test Council."),
+        (1, "I represent myself. I oppose this amendment."),
+    )
+    run = a.propose(db, data, clock=NOW)
+    _, out = a.frozen(db, run)
+    role, party, personal = [e for e in out["events"] if e["type"] == "testimony"]
+    assert role["end_turn"] == 2 and role["value"]["organization"] == "Example Foundation"
+    assert role["value"]["role"] == "legal counsel" and role["value"]["stance"] == "support"
+    assert role["value"]["capacity"] == "role"
+    assert (
+        party["value"]["organization"] == "Test Council"
+        and party["value"]["capacity"] == "organization"
+    )
+    assert personal["value"]["capacity"] == "personal" and personal["value"]["scope"] == "amendment"
+    assert personal["value"]["organization"] is None
+    a.submit(
+        db,
+        batch(
+            run,
+            0,
+            {"action": "confirm", "turns": [1], "field": "organization", "event": role["id"]},
+        ),
+    )
+    result = assessment.report(db, run)
+    fields = result["testimony"][0]["fields"]
+    assert fields["organization"]["reviewed"] == "Example Foundation"
+    assert fields["role"]["reviewed"] is None and fields["stance"]["reviewed"] is None
+    assert all(not r["identity"] for r in a.mapping(data, out, a.history(db, run)))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "This bill is on behalf of the women and children of Montana.",
+        "She spoke on behalf of Test Foundation.",
+        "I do not represent Test Council.",
+        'She said "I represent Test Council."',
+        "I represent House District 39.",
+    ],
+)
+def test_no_affiliation_from_indirect_claims(text):
+    assert rules.testimony(text)["organization"] is None
+
+
+def test_role_and_personal_capacity_do_not_make_a_group_endorsement(env):
+    data = sample(
+        env[2], (1, "I'm director of Example Alliance. I represent myself. I oppose this bill.")
+    )
+    roles = [e["value"] for e in rules.extract(data) if e["type"] == "testimony"]
+    assert [r["capacity"] for r in roles] == ["role", "personal"]
+    assert roles[0]["stance"] == "unknown" and roles[1]["stance"] == "opposition"
+
+
+def test_exchange_boundaries_and_evidence(env):
+    src = sample(
+        env[2],
+        (1, "My name is Jane Stone. S-T-O-N-E."),
+        (1, "I'm here on behalf of Test Group."),
+        (1, "Thank you."),
+    )
+    src["turns"][1]["start_ms"] += 5000
+    src["turns"][1]["end_ms"] += 5000
+    src["turns"][2]["start_ms"] += 5000
+    src["turns"][2]["end_ms"] += 5000
+    out = rules.infer(src)
+    assert out["groups"][0]["turns"] == [1]
+    assert out["groups"][1]["variants"]["recognition"]["identity"] is None
+    claims = [e for e in out["events"] if e["type"] == "testimony"]
+    assert claims[0]["value"]["organization"] is None
+    assert claims[1]["value"]["name"] is None

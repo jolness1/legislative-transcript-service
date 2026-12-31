@@ -102,6 +102,39 @@ def measure(turns, people, labels, predicted, clusters):
     }
 
 
+def testimony_report(predictions, current):
+    """Keep claims tied to their exchange. A role never verifies representation."""
+    result = []
+    for e in predictions["events"]:
+        if e["type"] != "testimony":
+            continue
+        fields = {}
+        for key, value in (e["value"] | {"occurrence": e["occurrence"]}).items():
+            decision = current.get((e["turn"], key, e["id"]))
+            status = decision["action"] if decision else "unreviewed"
+            fields[key] = {
+                "extracted": value,
+                "status": status,
+                "reviewed": decision["value"]
+                if status == "correct"
+                else value
+                if status == "confirm"
+                else None,
+            }
+        result.append(
+            {
+                "event": e["id"],
+                "start_turn": e["turn"],
+                "end_turn": e.get("end_turn", e["turn"]),
+                "start_ms": e["start_ms"],
+                "end_ms": e["end_ms"],
+                "bill_id": e["bill_id"],
+                "fields": fields,
+            }
+        )
+    return result
+
+
 def report(db, run, raw=None):
     source, p = frozen(db, run)
     ref = Reference.model_validate_json(raw) if raw else Reference(version=1, run=run)
@@ -113,18 +146,41 @@ def report(db, run, raw=None):
     )
     labels = {l.turn: l for l in ref.labels if not l.exclude}
     rows = history(db, run)
+    testimony = testimony_report(p, decisions(rows))
     result = {
         "run": run,
+        "group_unit": "exchange" if any("exchange" in g for g in p["groups"]) else "cluster",
+        "testimony": testimony,
+        "organization_claims": sum(
+            bool(e["fields"]["organization"]["extracted"]) for e in testimony
+        ),
+        "legislator_leads": [
+            {
+                "turns": g["turns"],
+                "identity": c["identity"],
+                "name": p["people"][c["identity"]]["name"],
+                "evidence": c["support"],
+                "contrary": c["contrary"],
+                "features": c["features"],
+                "proposed": g["variants"]["recognition"]["identity"] == c["identity"],
+            }
+            for g in p["groups"]
+            for c in g["variants"]["recognition"]["alternatives"]
+            if p["people"][c["identity"]]["kind"] == "legislator"
+        ],
         "algorithm": source["algorithm"],
         "context_revision": source["context_revision"],
         "name_suggestions": sum(bool(e.get("spellings")) for e in p["events"]),
         "corrected_turns": corrected_names(source, p, decisions(rows)),
-        "clusters_with_roster_leads": sum(
-            any(
-                p["people"][c["identity"]]["kind"] != "witness"
-                for c in g["variants"]["recognition"]["alternatives"]
-            )
-            for g in p["groups"]
+        "clusters_with_roster_leads": len(
+            {
+                g["speaker"]
+                for g in p["groups"]
+                if any(
+                    p["people"][c["identity"]]["kind"] != "witness"
+                    for c in g["variants"]["recognition"]["alternatives"]
+                )
+            }
         ),
         "source": source["revision"],
         "snapshot": source["pair"],
@@ -153,6 +209,16 @@ def report(db, run, raw=None):
         result["variants"][level] = measure(
             turns, p["people"], labels, names, {k: t["speaker"] for k, t in turns.items()}
         ) | {
+            "by_class": {
+                kind: measure(
+                    turns,
+                    p["people"],
+                    {i: v for i, v in labels.items() if v.kind == kind},
+                    names,
+                    {k: t["speaker"] for k, t in turns.items()},
+                )
+                for kind in sorted({v.kind for v in labels.values()})
+            },
             "proposed_ms": sum(
                 turns[i]["end_ms"] - turns[i]["start_ms"] for i, v in names.items() if v
             ),

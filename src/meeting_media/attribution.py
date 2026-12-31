@@ -4,14 +4,14 @@ import re
 import unicodedata
 from collections import defaultdict
 from difflib import SequenceMatcher
-from itertools import groupby
 
 from .bill_display import WORD, format_bills, number
 from .ingest import fingerprint
 from .montana import MOUNTAIN
 from .references import instant, require
+from .testimony import QUOTED, claims
 
-VERSION = "rules-3"
+VERSION = "rules-4"
 LEVELS = ("names", "district", "committee", "recognition")
 PART = r"(?:[A-Z]\.|[A-Z][A-Za-z'’-]*)"
 NAME = PART + r"(?:[ \t]+" + PART + r"){0,3}"
@@ -23,7 +23,15 @@ INTRO = re.compile(
 ADDRESS = re.compile(
     r"(?i:\b(?:senator|representative|rep\.|sen\.|mr\.|ms\.|mrs\.)\s+)(" + NAME + r")"
 )
-SPELL = re.compile(r"(?<!\w)(?:[A-Za-z][ -]){2,}[A-Za-z](?!\w)")
+SPELL = re.compile(r"(?<![\w’'])(?:[A-Za-z][ -]){2,}[A-Za-z](?!\w)")
+BARE = re.compile(
+    r"(?:^|[.!?]\s+|(?i:for the record,? )|(?i:committee, ))("
+    + NAME
+    + r"),\s*(?:(?:uh|um),\s*)?(?=[A-Z]-[A-Z]-[A-Z])"
+)
+INTERLEAVED = re.compile(
+    r"(?i:my name is )(" + PART + r"), [A-Z](?:-[A-Z]){2,}, (" + PART + r"), [A-Z](?:-[A-Z]){2,}"
+)
 DISTRICT = re.compile(
     r"\b(house|senate|h|s)\s*(?:district|d)\s+(" + WORD + r"(?:[ -]" + WORD + r"){0,3})",
     re.IGNORECASE,
@@ -31,9 +39,6 @@ DISTRICT = re.compile(
 RESET = re.compile(
     r"\b(?:recess|adjourn|roll call|correction|I meant|I am not|sorry|rather than|hand over the (?:chair|gavel)|take the chair|acting chair|next bill|new business)\b",
     re.IGNORECASE,
-)
-QUOTED = re.compile(
-    r'["“]|\b(?:quote|quoted|says?|said|reads?|wrote|on behalf of the chair)\b', re.IGNORECASE
 )
 STOP = {
     "I",
@@ -205,64 +210,18 @@ def occurrence(source, t):
 
 
 def testimony(text):
-    capacity = None
-    org = None
-    if re.search(
-        r"\b(?:represent(?:ing)? myself|personal capacity|on my own behalf)\b", text, re.IGNORECASE
-    ):
-        capacity = "personal"
-    else:
-        match = re.search(
-            r"\b(?:I (?:am )?represent(?:ing)?|on behalf of|I speak for|I'm representing)\s+(.+?)(?=\s+(?:in (?:support|opposition)|and I|to (?:support|oppose))\b|[,.;]|$)",
-            text,
-            re.IGNORECASE,
-        )
-        if match and not re.match(r"(?:house|senate|my|district|HD |SD )", match[1], re.IGNORECASE):
-            capacity = "organization"
-            org = match[1]
-    stance = "unknown"
-    if not QUOTED.search(text) and not re.search(
-        r"\b(?:not|never|don't|don’t|doesn't|no|opponents|proponents|against us)\b",
-        text,
-        re.IGNORECASE,
-    ):
-        positions = set()
-        for match in re.finditer(
-            r"\b(?:I(?:'m|’m| am)?|we(?: are)?)\s+(?:here\s+)?(?:today\s+)?(?:in |to |stand in |rise in |testify in |strongly )?(support|oppose|opposition|informational|an informational witness)\b",
-            text,
-            re.IGNORECASE,
-        ):
-            positions.add(
-                "support"
-                if match[1].lower() == "support"
-                else "opposition"
-                if match[1].lower().startswith("opp")
-                else "informational"
-            )
-        if positions:
-            stance = (
-                "mixed"
-                if len(positions) > 1
-                else "conditional"
-                if re.search(r"\b(if|unless|provided|conditional)\b", text, re.IGNORECASE)
-                else positions.pop()
-            )
-    scope = (
-        "amendment"
-        if re.search(r"\bamendments?\b", text, re.IGNORECASE)
-        else "bill"
-        if re.search(r"\bbill\b|\b[hs]b\b", text, re.IGNORECASE)
-        else "unknown"
-    )
-    return {"capacity": capacity, "organization": org, "stance": stance, "scope": scope}
+    return claims(text)[0]
 
 
-def extract(source):
+def extract_exchanges(source):
     events: list[dict] = []
     previous = None
     last_occ = None
     chair = None
     last_end = None
+    exchange = 0
+    last_speaker = None
+    exchanges: dict = defaultdict(list)
     for t in source["turns"]:
         text = t["text"]
         who = t["speaker"]
@@ -270,8 +229,30 @@ def extract(source):
         quoted = QUOTED.search(text)
         reset = RESET.search(text)
         if (
+            who is None
+            or who != last_speaker
+            or last_end is None
+            or reset
+            or re.search(
+                r"(?i)^(?:thank you[.,] )?(?:next (?:proponent|opponent|speaker)|time is up|time.s up)\b",
+                text,
+            )
+            or occ != last_occ
+            or not 0 <= t["start_ms"] - last_end <= 4000
+            or previous is not None
+            or (
+                last_speaker == who
+                and re.match(r"(?i)^(?:thank you,? )?(?:madam|mr\.?) chair[, .]", text)
+                and last_end is not None
+                and t["start_ms"] - last_end >= 1500
+            )
+        ):
+            exchange += 1
+        last_speaker = who
+        exchanges[exchange].append(t)
+        if (
             reset
-            or quoted
+            or (quoted and quoted.start() == 0)
             or occ != last_occ
             or (last_end is not None and not 0 <= t["start_ms"] - last_end <= 4000)
         ):
@@ -281,11 +262,19 @@ def extract(source):
         last_end = t["end_ms"]
 
         def emit(
-            kind, value, target=None, polarity="support", turn=t, occurrence_id=occ, bill_id=bill
+            kind,
+            value,
+            target=None,
+            polarity="support",
+            turn=t,
+            occurrence_id=occ,
+            bill_id=bill,
+            span=exchange,
         ):
             event = {
                 "id": len(events) + 1,
                 "type": kind,
+                "exchange": span,
                 "speaker": turn["speaker"],
                 "target": target,
                 "turn": turn["id"],
@@ -303,28 +292,35 @@ def extract(source):
             events.append(event)
             return event
 
-        if reset or quoted:
-            emit("discontinuity" if reset else "mention", text, polarity="neutral")
+        if reset:
+            emit("discontinuity", text, polarity="neutral")
             continue
+        if quoted:
+            text = text[: quoted.start()].rstrip()
+            if not text:
+                emit("mention", t["text"], polarity="neutral")
+                continue
         if (
             previous
             and previous["speaker"] != who
             and who
             and re.match(
-                r"(?i)^(thank you|madam chair|mr\.? chair|mister chair|my name|I (move|am)|I'm)\b",
+                r"(?i)^(?:(?:uh|um), )?(thank you|madam chair|mr\.? chair|mister chair|my name|I (move|am)|I'm)\b",
                 text,
             )
         ):
             previous["target"] = who
             previous["response"] = t["id"]
+            previous["response_exchange"] = exchange
             if re.match(r"(?i)^thank you,? (?:madam|mr\.?|mister) chair", text):
                 chair = previous["speaker"]
-                emit(
+                presiding = emit(
                     "presiding",
                     {"from": previous["start_ms"], "until": t["end_ms"]},
                     chair,
                     "neutral",
                 )
+                presiding["target_exchange"] = previous["exchange"]
         previous = None
         names = []
         for match in INTRO.finditer(text):
@@ -332,6 +328,26 @@ def extract(source):
             if len(name.split()) >= 2 and not SPELL.fullmatch(name):
                 names.append(name)
                 emit("self", name)["offset"] = match.start(1)
+        for match in [] if names else BARE.finditer(text):
+            name = person_name(match[1])
+            if (
+                len(name.split()) >= 2
+                and name not in names
+                and not any(SPELL.fullmatch(w) for w in name.split())
+                and not name.startswith(("That's ", "I'm ", "It's "))
+            ):
+                names.append(name)
+                emit("self", name)["offset"] = match.start(1)
+        for match in INTERLEAVED.finditer(text):
+            name = match[1] + " " + match[2]
+            if name not in names:
+                names.append(name)
+                emit("self", name)
+        if re.search(
+            r"(?i)\b(?:I (?:am |will )?(?:introduce|present|sponsor)(?:ing)?|opportunity to (?:introduce|present)) (?:this|the|house|senate|[hs]b)\b",
+            text,
+        ) and not re.search(r"(?i)\b(?:amendment|motion|substitute|guest)\b", text):
+            emit("introducing_bill", True)
         spell = [m[0] for m in SPELL.finditer(text)]
         if spell:
             emit("spelling", spell)
@@ -367,11 +383,121 @@ def extract(source):
             emit("address", "chair", chair, "neutral")
         for ref in re.finditer(r"(House|Senate) Bill (\d+)", format_bills(text)):
             emit("bill_mention", [ref[1][0] + "B", int(ref[2])], polarity="neutral")
-        claim = testimony(text)
-        if names or claim["capacity"] or claim["stance"] != "unknown":
-            claim.update(name=names[0] if len(names) == 1 else None, spelling=spell)
-            emit("testimony", claim, polarity="neutral")
-    return events
+    add_claims(source, events, exchanges)
+    bridge_procedural_interruptions(source, events, exchanges)
+    return events, exchanges
+
+
+def bridge_procedural_interruptions(source, events, exchanges):
+    """Keep only short time checks and explicit spelling replies in an appearance."""
+    starts = {e["exchange"] for e in events if e["type"] == "self"}
+    blocks = {
+        e["exchange"] for e in events if e["type"] in ("discontinuity", "recognition", "self")
+    }
+    by_span = defaultdict(list)
+    for e in events:
+        by_span[e["exchange"]].append(e)
+    for n in sorted(starts):
+        if n + 2 not in exchanges or n + 2 in blocks:
+            continue
+        before, warning, after = exchanges[n], exchanges[n + 1], exchanges[n + 2]
+        if (
+            len(warning) != 1
+            or not before[0]["speaker"]
+            or before[0]["speaker"] != after[0]["speaker"]
+            or warning[0]["speaker"] == before[0]["speaker"]
+            or any(
+                occurrence(source, row)[0] != occurrence(source, before[-1])[0]
+                for row in (warning[0], after[0])
+            )
+        ):
+            continue
+        message = warning[0]["text"].strip()
+        elapsed = after[0]["start_ms"] - before[-1]["end_ms"]
+        timer = re.fullmatch(r"(?i)(?:one|1) minute(?: remaining| left)?[.!]?", message)
+        reply = next(
+            (e for e in by_span[n + 2] if e["type"] == "spelling" and e["turn"] == after[0]["id"]),
+            None,
+        )
+        if timer and 0 <= elapsed <= 4000:
+            if re.match(
+                r"(?i)^(?:thank you,? )?(?:madam chair|mr\.? chair|good morning)", after[0]["text"]
+            ):
+                continue
+        elif (
+            reply
+            and 0 <= elapsed <= 10000
+            and re.search(r"(?i)\bspell your (?:last )?name\b", message)
+        ):
+            reply["requested_by"] = warning[0]["id"]
+        else:
+            continue
+        before.extend(exchanges.pop(n + 2))
+        for e in by_span[n + 2]:
+            e["exchange"] = n
+
+
+def extract(source):
+    return extract_exchanges(source)[0]
+
+
+def add_claims(source, events, exchanges):
+    by_turn = defaultdict(list)
+    for e in events:
+        by_turn[e["turn"]].append(e)
+    for span, turns in exchanges.items():
+        # Join adjacent introduction fragments only. Never borrow a later speaker's role.
+        i = 0
+        while i < len(turns):
+            t = turns[i]
+            names = [e["value"] for e in by_turn[t["id"]] if e["type"] == "self"]
+            rows = [t]
+            if names:
+                for following in turns[i + 1 : i + 3]:
+                    if following["start_ms"] - t["start_ms"] > 24000 or any(
+                        e["type"] in ("self", "discontinuity", "recognition")
+                        for e in by_turn[following["id"]]
+                    ):
+                        break
+                    rows.append(following)
+            i += len(rows)
+            if RESET.search(t["text"]):
+                continue
+            text = " ".join(r["text"] for r in rows)
+            spelling = [
+                w
+                for r in rows
+                for e in by_turn[r["id"]]
+                if e["type"] == "spelling"
+                for w in e["value"]
+            ]
+            occ, bill = occurrence(source, t)
+            last = rows[-1]
+            for claim in claims(text):
+                if not (names or claim["capacity"] or claim["stance"] != "unknown"):
+                    continue
+                claim.update(name=names[0] if len(names) == 1 else None, spelling=spelling)
+                events.append(
+                    {
+                        "id": len(events) + 1,
+                        "type": "testimony",
+                        "exchange": span,
+                        "speaker": t["speaker"],
+                        "target": None,
+                        "turn": t["id"],
+                        "end_turn": last["id"],
+                        "words": [t["first_word"], last["first_word"] + last["word_count"]],
+                        "start_ms": t["start_ms"],
+                        "end_ms": last["end_ms"],
+                        "raw_ref": [source["normalized"], t["id"], last["id"]],
+                        "value": claim,
+                        "occurrence": occ,
+                        "bill_id": bill if occurrence(source, last) == (occ, bill) else None,
+                        "rule": VERSION,
+                        "polarity": "neutral",
+                        "conflicts": [],
+                    }
+                )
 
 
 def rank(evidence, people, bills, level):
@@ -389,10 +515,21 @@ def rank(evidence, people, bills, level):
             for e in recognized
             if norm(e["value"]) in (norm(p["name"]), norm(p["name"].split()[-1]))
         ]
+        approximate = [
+            e
+            for e in recognized
+            if e not in rec
+            and e.get("chamber")
+            and p["kind"] == "legislator"
+            and similar(
+                norm(e["value"]),
+                norm(p["name"].split()[-1] if len(e["value"].split()) == 1 else p["name"]),
+            )
+        ]
         chair = (
             level >= 3 and presiding and p["member"] and set(p["roles"]).intersection({"CH", "VC"})
         )
-        if not (exact or fuzzy or (level >= 3 and rec) or chair):
+        if not (exact or fuzzy or (level >= 3 and (rec or approximate)) or chair):
             continue
         features = {}
         support = []
@@ -410,8 +547,11 @@ def rank(evidence, people, bills, level):
         if level >= 2 and p["member"]:
             features["committee"] = 1
         if level >= 3:
+            if approximate:
+                features["similar_address"] = 1
+                support += approximate
             if chair:
-                features["possible_presider"] = 1
+                features["possible_presider"] = 2 if "CH" in p["roles"] else 1
                 support += presiding
             if rec:
                 features["recognition"] = 3
@@ -438,7 +578,21 @@ def rank(evidence, people, bills, level):
                     ):
                         features["bill"] = 1
                         support.append(e)
-        strong = bool(exact and ("district" in features or "recognition" in features))
+        # Independent presenter statement and unique district identify a sponsor.
+        # A sound-alike name is only a consistency check, never sufficient on its own.
+        presenting = [
+            e
+            for e in evidence
+            if e["type"] == "introducing_bill"
+            and bills.get(e["bill_id"], {}).get("sponsor_id") == p["id"]
+        ]
+        if level >= 3 and presenting and "district" in features and p["kind"] == "legislator":
+            features["presenter"] = 3
+            support += presenting
+        strong = bool(
+            (exact and ("district" in features or "recognition" in features))
+            or (fuzzy and "presenter" in features and not p["competing_seat"])
+        )
         candidates.append(
             {
                 "identity": key,
@@ -483,24 +637,23 @@ def spelling_leads(source, events, people):
 
 def infer(source, pair=None, stale=None, prior=None):
     people, bills, hints = context(source, pair, stale or {"roster": False, "bills": False})
-    events = extract(source)
+    events, exchanges = extract_exchanges(source)
     spelling_leads(source, events, people)
-    by_speaker = defaultdict(list)
+    by_exchange = defaultdict(list)
     mixed = set()
     witnesses = {}
     for e in events:
         if e["type"] in ("recognition", "presiding"):
             if e["target"]:
-                by_speaker[e["target"]].append(e)
-        elif e["type"] in ("self", "district", "spelling", "bill_mention"):
-            by_speaker[e["speaker"]].append(e)
-    old = {g["speaker"]: g for g in prior["groups"]} if prior else {}
+                by_exchange[e.get("response_exchange") or e["target_exchange"]].append(e)
+        elif e["type"] in ("self", "district", "spelling", "bill_mention", "introducing_bill"):
+            by_exchange[e["exchange"]].append(e)
+    old = {g["turns"][0]: g for g in prior["groups"]} if prior else {}
     groups = []
-    for speaker, rows in groupby(
-        sorted(source["turns"], key=lambda t: t["speaker"] or 0), lambda t: t["speaker"]
-    ):
-        turns = list(rows)
-        facts = by_speaker[speaker]
+    for span, turns in exchanges.items():
+        first = turns[0]["id"]
+        speaker = turns[0]["speaker"]
+        facts = by_exchange[span]
         names = [e for e in facts if e["type"] == "self"]
         conflicts = len({norm(e["value"]) for e in names}) > 1
         if conflicts:
@@ -519,7 +672,7 @@ def infer(source, pair=None, stale=None, prior=None):
                 and set(p["roles"]).intersection({"CH", "VC"})
             )
             or any(
-                k == norm(p["name"].split()[-1])
+                similar(k, norm(p["name"].split()[-1]))
                 or any(similar(k, norm(n)) for n in [p["name"], *p["aliases"]])
                 for k in keys
             )
@@ -527,6 +680,7 @@ def infer(source, pair=None, stale=None, prior=None):
         dependency = fingerprint(
             [
                 VERSION,
+                span,
                 source["revision"],
                 source["asset"],
                 turns,
@@ -535,8 +689,8 @@ def infer(source, pair=None, stale=None, prior=None):
                 [bills.get(e["bill_id"]) for e in facts],
             ]
         )
-        if old.get(speaker, {}).get("dependency") == dependency:
-            g = old[speaker]
+        if old.get(first, {}).get("dependency") == dependency:
+            g = old[first]
             groups.append(g)
             for v in g["variants"].values():
                 for c in v["alternatives"]:
@@ -556,7 +710,8 @@ def infer(source, pair=None, stale=None, prior=None):
                 spell = [
                     e
                     for e in facts
-                    if e["type"] == "spelling" and abs(e["turn"] - names[0]["turn"]) <= 1
+                    if e["type"] == "spelling"
+                    and (e.get("requested_by") or abs(e["turn"] - names[0]["turn"]) <= 2)
                 ]
                 value = names[0]["value"]
                 spelled = [norm(part) for e in spell for part in e["value"]]
@@ -613,12 +768,15 @@ def infer(source, pair=None, stale=None, prior=None):
                 if conflicts
                 else "competing or contrary evidence"
                 if ambiguous
+                else "presenter and district match the sponsor"
+                if status == "proposed" and top and "presenter" in top["features"]
                 else "corroborated introduction"
                 if status == "proposed"
                 else "insufficient independent evidence",
             }
         groups.append(
             {
+                "exchange": span,
                 "dependency": dependency,
                 "speaker": speaker,
                 "turns": [t["id"] for t in turns],
