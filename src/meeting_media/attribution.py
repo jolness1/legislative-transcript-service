@@ -11,7 +11,7 @@ from .ingest import fingerprint
 from .montana import MOUNTAIN
 from .references import instant, require
 
-VERSION = "rules-2"
+VERSION = "rules-3"
 LEVELS = ("names", "district", "committee", "recognition")
 PART = r"(?:[A-Z]\.|[A-Z][A-Za-z'’-]*)"
 NAME = PART + r"(?:[ \t]+" + PART + r"){0,3}"
@@ -107,7 +107,7 @@ def context(source, pair, stale):
 
     def current(t):
         if t["basis"] == "observed":
-            return seen == day
+            return not interim or seen == day
         return (
             (not t["start"] or t["start"] <= day)
             and (not t["end"] or day < t["end"])
@@ -152,6 +152,9 @@ def context(source, pair, stale):
                 "district": (chamber + "D " + str(district)) if chamber and district else None,
                 "chamber": chamber,
                 "number": district,
+                "observed": any(t["basis"] == "observed" for t in terms),
+                "membership_observed": any(l["basis"] == "observed" for l in roles),
+                "competing_seat": len(terms) > 1,
                 "member": bool(roles) and not stale["roster"],
                 "roles": [l["role_code"] for l in roles],
                 "eligible": kind == "legislator"
@@ -159,6 +162,14 @@ def context(source, pair, stale):
                 and term["basis"] == "effective"
                 and not stale["roster"],
             }
+    seats = defaultdict(list)
+    for person in people.values():
+        if person["district"]:
+            seats[person["district"]].append(person)
+    hints["competing_seats"] = sorted(seat for seat, rows in seats.items() if len(rows) > 1)
+    for seat in hints["competing_seats"]:
+        for person in seats[seat]:
+            person.update(competing_seat=True, eligible=False)
     bills = {b["id"]: b for b in pair["bills"]["bills"]} if not interim else {}
     hints["missing_bills"] = sorted(
         {
@@ -320,7 +331,7 @@ def extract(source):
             name = person_name(match[1])
             if len(name.split()) >= 2 and not SPELL.fullmatch(name):
                 names.append(name)
-                emit("self", name)
+                emit("self", name)["offset"] = match.start(1)
         spell = [m[0] for m in SPELL.finditer(text)]
         if spell:
             emit("spelling", spell)
@@ -343,12 +354,15 @@ def extract(source):
                 )
             ):
                 previous = emit("recognition", name)
+                previous["offset"] = match.start(1)
                 title = match[0].split()[0].lower()
                 previous["chamber"] = (
                     "S" if title.startswith("sen") else "H" if title.startswith("rep") else None
                 )
             else:
-                emit("address" if not before else "mention", name, polarity="neutral")
+                emit("address" if not before else "mention", name, polarity="neutral")["offset"] = (
+                    match.start(1)
+                )
         if re.search(r"(?i)\b(madam|mr\.?|mister) chair", text):
             emit("address", "chair", chair, "neutral")
         for ref in re.finditer(r"(House|Senate) Bill (\d+)", format_bills(text)):
@@ -364,6 +378,7 @@ def rank(evidence, people, bills, level):
     candidates = []
     selfs = [e for e in evidence if e["type"] == "self"]
     districts = [e for e in evidence if e["type"] == "district"]
+    presiding = [e for e in evidence if e["type"] == "presiding"]
     recognized = [e for e in evidence if e["type"] == "recognition"]
     for key, p in people.items():
         names = {norm(n) for n in [p["name"], *p["aliases"]]}
@@ -374,7 +389,10 @@ def rank(evidence, people, bills, level):
             for e in recognized
             if norm(e["value"]) in (norm(p["name"]), norm(p["name"].split()[-1]))
         ]
-        if not (exact or fuzzy or (level >= 3 and rec)):
+        chair = (
+            level >= 3 and presiding and p["member"] and set(p["roles"]).intersection({"CH", "VC"})
+        )
+        if not (exact or fuzzy or (level >= 3 and rec) or chair):
             continue
         features = {}
         support = []
@@ -385,13 +403,16 @@ def rank(evidence, people, bills, level):
         if level >= 1 and p.get("number") and p.get("chamber"):
             for e in districts:
                 if e["value"] == [p["chamber"], p["number"]]:
-                    features["district"] = 4
+                    features["district"] = 2 if p["observed"] else 4
                     support.append(e)
                 else:
                     contrary.append(e)
         if level >= 2 and p["member"]:
             features["committee"] = 1
         if level >= 3:
+            if chair:
+                features["possible_presider"] = 1
+                support += presiding
             if rec:
                 features["recognition"] = 3
                 support += rec
@@ -423,6 +444,7 @@ def rank(evidence, people, bills, level):
                 "identity": key,
                 "features": features,
                 "score": sum(features.values()),
+                "competing_seat": p["competing_seat"],
                 "strong": strong,
                 "support": sorted({e["id"] for e in support}),
                 "contrary": sorted({e["id"] for e in contrary}),
@@ -431,14 +453,43 @@ def rank(evidence, people, bills, level):
     return sorted(candidates, key=lambda c: (-c["score"], c["identity"]))
 
 
+def spelling_leads(source, events, people):
+    """Private, review-only substitutions on explicit names, never on speaker labels."""
+    for event in events:
+        if "offset" not in event:
+            continue
+        original = event["value"]
+        start = event["offset"]
+        text = source["turns"][event["turn"] - 1]["text"]
+        if text[start : start + len(original)] != original:
+            continue
+        full = event["type"] == "self" or len(original.split()) > 1
+        key = norm(original)
+        if len(key) < 5:
+            continue
+        options: dict[str, str] = {}
+        for identity, p in people.items():
+            if p["kind"] != "legislator":
+                continue
+            candidate = p["name"] if full else p["name"].split()[-1]
+            if candidate == original:
+                options.clear()
+                break
+            if similar(key, norm(candidate)):
+                options[identity] = candidate
+        if options:
+            event["spellings"] = options
+
+
 def infer(source, pair=None, stale=None, prior=None):
     people, bills, hints = context(source, pair, stale or {"roster": False, "bills": False})
     events = extract(source)
+    spelling_leads(source, events, people)
     by_speaker = defaultdict(list)
     mixed = set()
     witnesses = {}
     for e in events:
-        if e["type"] == "recognition":
+        if e["type"] in ("recognition", "presiding"):
             if e["target"]:
                 by_speaker[e["target"]].append(e)
         elif e["type"] in ("self", "district", "spelling", "bill_mention"):
@@ -462,7 +513,12 @@ def infer(source, pair=None, stale=None, prior=None):
         pool = {
             key: p
             for key, p in people.items()
-            if any(
+            if (
+                any(e["type"] == "presiding" for e in facts)
+                and p["member"]
+                and set(p["roles"]).intersection({"CH", "VC"})
+            )
+            or any(
                 k == norm(p["name"].split()[-1])
                 or any(similar(k, norm(n)) for n in [p["name"], *p["aliases"]])
                 for k in keys
@@ -491,7 +547,12 @@ def infer(source, pair=None, stale=None, prior=None):
         candidates = {}
         for stage, level in enumerate(LEVELS):
             choices = rank(facts, pool, bills, stage)
-            if names and not choices and not conflicts and speaker is not None:
+            if (
+                names
+                and not conflicts
+                and speaker is not None
+                and not any("self" in c["features"] for c in choices)
+            ):
                 spell = [
                     e
                     for e in facts
@@ -507,21 +568,24 @@ def infer(source, pair=None, stale=None, prior=None):
                     + fingerprint([source["revision"], source["asset"], names[0]["id"]])[:24]
                 )
                 witnesses[key] = {"kind": "witness", "name": value, "eligible": False}
-                choices = [
-                    {
-                        "identity": key,
-                        "features": {"self": 5, "spelling": int(strong) * 3},
-                        "strong": strong,
-                        "score": 5 + int(strong) * 3,
-                        "support": [names[0]["id"], *[e["id"] for e in spell]],
-                        "contrary": [],
-                    }
-                ]
+                if strong or not choices:
+                    choices.append(
+                        {
+                            "identity": key,
+                            "features": {"self": 5, "spelling": int(strong) * 3},
+                            "strong": strong,
+                            "score": 5 + int(strong) * 3,
+                            "support": [names[0]["id"], *[e["id"] for e in spell]],
+                            "contrary": [],
+                        }
+                    )
+                    choices.sort(key=lambda c: (-c["score"], c["identity"]))
             top = choices[0] if choices else None
             ambiguous = conflicts or bool(
                 top
                 and (
-                    top["contrary"]
+                    top.get("competing_seat")
+                    or top["contrary"]
                     or (
                         len(choices) > 1
                         and top["score"] - choices[1]["score"] <= 1

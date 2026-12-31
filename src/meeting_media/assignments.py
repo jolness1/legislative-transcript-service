@@ -238,7 +238,15 @@ class Edit(Strict):
     local_name: str | None = None
     reason: str = Field(min_length=1)
     field: Literal[
-        "identity", "organization", "stance", "occurrence", "capacity", "scope", "name", "spelling"
+        "identity",
+        "organization",
+        "stance",
+        "occurrence",
+        "capacity",
+        "scope",
+        "name",
+        "spelling",
+        "display_name",
     ] = "identity"
     event: int | None = None
     value: str | None = None
@@ -321,6 +329,20 @@ def submit(db, raw):
             if edit.field != "identity":
                 require(edit.event and 1 <= edit.event <= len(p["events"]))
                 e = p["events"][(edit.event or 0) - 1]
+                if edit.field == "display_name":
+                    options = e.get("spellings", {})
+                    require(
+                        options
+                        and edit.turns == [e["turn"]]
+                        and not edit.words
+                        and edit.value is None
+                        and (
+                            (edit.action == "correct" and edit.identity in options)
+                            or (edit.action in ("reject", "undo") and edit.identity is None)
+                        ),
+                        "invalid spelling decision",
+                    )
+                    continue
                 require(
                     e["type"] == "testimony"
                     and [e["turn"]] == edit.turns
@@ -403,6 +425,7 @@ def submit(db, raw):
             ),
         )
         effective = decisions(history(db, batch.run))
+        corrected_names(source, p, effective)
         # No sequence of separate edits may silently rejoin conflicting speakers.
         for g in p["groups"]:
             if g["conflict"]:
@@ -415,6 +438,32 @@ def submit(db, raw):
                 }
                 require(len(names) > 1 or names == {None}, "unresolved cluster conflict")
     return version
+
+
+def corrected_names(source, p, effective):
+    """Build a private reading copy from individually approved name spans."""
+    spans: dict = {}
+    for (tid, field, event), edit in effective.items():
+        if field != "display_name" or edit["action"] != "correct":
+            continue
+        e = p["events"][event - 1]
+        spans.setdefault(tid, []).append(
+            (e["offset"], e["value"], e["spellings"][edit["identity"]])
+        )
+    copies = {}
+    for tid, edits in spans.items():
+        text = source["turns"][tid - 1]["text"]
+        limit = len(text)
+        for start, old, new in sorted(edits, reverse=True):
+            end = start + len(old)
+            require(
+                0 <= start and end <= limit and text[start:end] == old,
+                "invalid or overlapping name spans",
+            )
+            text = text[:start] + new + text[end:]
+            limit = start
+        copies[tid] = text
+    return copies
 
 
 def mapping(source, p, rows):

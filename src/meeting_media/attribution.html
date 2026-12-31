@@ -19,28 +19,45 @@ small{color:#4d655a}audio{width:100%}#player{position:sticky;top:0;z-index:1;bor
 <section><div id="form"></div><p id="feedback" role="status"></p><button id="add">Record selection</button></section>
 <section><h2 id="summary"></h2><div id="history"></div></section>
 <script>
-const {source,run,audio,assisted,predictions:p,previous,decisions}=__PAYLOAD__;
+const {source,run,audio,assisted,predictions:p,previous,decisions,corrected}=__PAYLOAD__;
 const $=s=>document.querySelector(s), player=$('audio'), turns=source.turns;
 player.src=audio;
 const el=(parent,type,text='')=>{const e=document.createElement(type);parent.append(e);e.textContent=text;return e};
 const button=(parent,label,fn)=>{const b=el(parent,'button',label);b.onclick=fn;return b};
 const tm=ms=>new Date(ms).toISOString().slice(11,19);
 const turn=id=>turns[id-1];
-const groups=assisted?p.groups.slice().sort((a,b)=>Number(b.conflict)-Number(a.conflict)||b.duration_ms-a.duration_ms):
+const priority=g=>g.conflict||g.variants.recognition.status==='ambiguous'?2:g.variants.recognition.alternatives.length?1:0;
+const groups=assisted?p.groups.slice().sort((a,b)=>priority(b)-priority(a)||b.duration_ms-a.duration_ms):
  [...new Set(turns.map(t=>t.speaker))].map(s=>({speaker:s,turns:turns.filter(t=>t.speaker===s).map(t=>t.id)}));
 const selected=new Set();
+if(!assisted)$('#all').hidden=true;
+const roles={CH:'Chair',VC:'Vice chair',ME:'Member',AT:'Attorney',CL:'Clerk'};
+const signals={self:'Self-introduction',spelling:'Spelled name',district:'District matches',committee:'Listed committee member',bill:'Bill role',recognition:'Recognized by previous speaker',fuzzy:'Similar sounding name',possible_presider:'Possible presiding officer'};
+function quick(edit){
+ if(edit.field==='identity'&&selected.size)return alert('Clear the current selection before applying a whole-cluster decision.');
+ if(data.edits.some(d=>d.field===edit.field&&d.event===edit.event&&d.turns.some(t=>edit.turns.includes(t))))return alert('Remove the overlapping pending decision first.');
+ data.edits.push(edit);dirty=true;if(edit.field==='identity')selected.clear();draw(pos);
+ $('#feedback').textContent='Recorded locally. Save progress before closing.';
+}
+function spelling(e,key,name){
+ const original=turn(e.turn).text;
+ const preview=original.slice(0,e.offset)+name+original.slice(e.offset+e.value.length);
+ if(confirm('Change this spelling only? Speaker identity stays unchanged.\n\n'+preview))
+ quick({field:'display_name',action:'correct',turns:[e.turn],event:e.id,identity:key,reason:'Reviewed spelling in context'});
+}
+
 const data=assisted?{version:1,run,previous,reviewer:'',seconds:0,edits:[]}:{version:1,run,labels:[]};
 const entries=()=>assisted?data.edits:data.labels;
 let dirty=false,start=Date.now(),pos=0;
 $('h1').textContent=assisted?'Assisted review':'Independent listening';
-$('#intro').textContent=assisted?'Preview the selected turns before recording a decision. Use Split for a subset. Change clusters without clearing the selection to link several. Claim decisions apply only to the selected evidence event. Save the JSON before closing.':'Listen before assigning a recurring anonymous person code. Add a name only when independently known. Choose individual turns and save as often as needed. Names and proposals are hidden.';
+$('#intro').textContent=assisted?'Confirm, reject or leave unknown for the entire cluster with the quick buttons. Review spelling changes only the displayed name in that turn. Preview the selected turns before recording a decision. Use Split for a subset. Change clusters without clearing the selection to link several. Claim decisions apply only to the selected evidence event. Save the JSON before closing.':'Listen before assigning a recurring anonymous person code. Add a name only when independently known. Choose individual turns and save as often as needed. Names and proposals are hidden.';
 groups.forEach((g,i)=>el($('#pick'),'option',(i+1)+' / '+groups.length+' · Cluster '+(g.speaker??'?')+(g.conflict?' · conflict':'')).value=i);
 const field=(label,id,options)=>{
  const wrap=el($('#form'),'p'),l=el(wrap,'label',label+' '),v=el(l,options?'select':'input');v.id=id;
  if(options)for(const opt of options)el(v,'option',opt);return v
 };
 if(assisted){
- field('Reviewer','reviewer');
+ const reviewer=field('Reviewer','reviewer');$('header').prepend(reviewer.closest('p'));
  field('Decision','action',['confirm','correct','reject','unknown','split','link','mixed','undo']);
  field('Target','field',['identity','organization','capacity','stance','scope','name','spelling','occurrence']);
  field('Identity · search by ID','identity').setAttribute('list','ids');
@@ -57,29 +74,52 @@ function scope(){
  $('#scope').title=ids.join(', ');
  $('#add').disabled=!ids.length
 }
-function play(id){
+function play(id,sample=false){
  const t=turn(id);player.currentTime=Math.max(0,(t.start_ms-source.origin)/1000-1);
- player.ontimeupdate=()=>{if(player.currentTime*1000+source.origin>t.end_ms+1000)player.pause()};
+ const stop=sample?Math.min(t.end_ms+1000,t.start_ms+15000):t.end_ms+1000;
+ player.ontimeupdate=()=>{if(player.currentTime*1000+source.origin>stop){player.pause();player.ontimeupdate=null}};
  player.play();document.getElementById('t'+id)?.scrollIntoView({block:'nearest'})
 }
 function draw(n){
- player.pause();pos=n;$('#pick').value=n;
+ player.pause();if(assisted&&pos!==n){for(const k of ['identity','local','value','event','reason'])$('#'+k).value='';$('#field').value='identity'}pos=n;$('#pick').value=n;
  const g=groups[n],ids=g.turns,info=$('#info'),samples=$('#samples');
  $('#prev').disabled=!n;$('#next').disabled=n===groups.length-1;
  samples.replaceChildren();info.replaceChildren();
- for(const [label,id] of [['Early',ids[0]],['Middle',ids[Math.floor(ids.length/2)]],['Late',ids.at(-1)]])button(samples,label+' · '+tm(turn(id).start_ms),()=>play(id));
+ for(const [label,id] of [['Early',ids[0]],['Middle',ids[Math.floor(ids.length/2)]],['Late',ids.at(-1)]])button(samples,label+' · '+tm(turn(id).start_ms)+' · #'+id,()=>play(id,true));
+ el(samples,'small','Samples play up to 15 seconds. Play the numbered turn below for full audio.');
  $('#duration').textContent=ids.length+' turns · '+(ids.reduce((a,i)=>a+turn(i).end_ms-turn(i).start_ms,0)/1000).toFixed(1)+' s';
  if(assisted){
   info.hidden=false;
   const v=g.variants.recognition;
   el(info,'h2',v.status+' · '+v.reason);
+  const events=p.events.filter(e=>e.speaker===g.speaker||g.events.includes(e.id));
+  for(const e of events.filter(e=>e.type==='self')){
+   button(samples,'Introduction · '+tm(e.start_ms),()=>play(e.turn));
+   el(info,'p','Turn '+e.turn+' · '+turn(e.turn).text);
+  }
+  if(v.identity&&!g.conflict){
+   const name=p.people[v.identity].name;
+   const bar=el(info,'div');bar.className='row';
+   for(const [label,action] of [['Confirm '+name,'confirm'],['Reject candidate','reject'],['Leave unknown','unknown']])
+    button(bar,label,()=>quick({field:'identity',action,identity:action==='unknown'?null:v.identity,event:null,turns:ids,reason:'Cluster listening review · '+label}));
+   el(bar,'small','Applies to all '+$('#duration').textContent+'. For exceptions select individual turns below.');
+  }
+  if(source.sections?.length===1&&source.sections[0].bounds_source)el(info,'small',source.sections[0].label+' · '+source.sections[0].bounds_source);
   for(const c of v.alternatives){
    const line=el(info,'p');
-   button(line,p.people[c.identity].name,()=>$('#identity').value=c.identity);
-   el(line,'span',' '+c.identity+' · '+JSON.stringify(c.features)+' · supporting events '+c.support.join(', ')+' · contrary '+c.contrary.join(', '));
+   const person=p.people[c.identity];
+   button(line,person.name,()=>{$('#identity').value=c.identity;$('#action').value=c.identity===v.identity?'confirm':'correct';$('#field').value='identity';$('#local').value='';$('#feedback').textContent='Selected '+person.name+'. Choose turns and record a decision.'});
+   el(line,'strong',' '+[person.role||person.kind,person.district,...(person.roles||[]).map(r=>roles[r]||r),person.observed||person.membership_observed?'observed only':'',person.competing_seat?'competing seat':''].filter(Boolean).join(' · '));
+   el(line,'span',' '+c.identity+' · '+Object.keys(c.features).filter(k=>c.features[k]).map(k=>signals[k]).join(', ')+' · supporting events '+c.support.join(', ')+' · contrary '+c.contrary.join(', '));
   }
-  for(const e of p.events.filter(e=>e.speaker===g.speaker||g.events.includes(e.id))){
-   const line=el(info,'p');button(line,'#'+e.id+' · '+tm(e.start_ms),()=>play(e.turn));
+  if(events.some(e=>e.type==='presiding'))el(info,'small','Presiding evidence applies to the exchange only. Either a chair or a substitute may have presided.');
+  const detail=el(info,'details');el(detail,'summary','Evidence and testimony · '+events.length+' events');
+  for(const e of events){
+   const line=el(e.spellings?info:detail,'p');
+   for(const [key,name] of Object.entries(e.spellings||{})){
+    button(line,'Review spelling · '+e.value+' → '+name,()=>spelling(e,key,name));
+    if(decisions.some(d=>d.field==='display_name'&&d.event===e.id))button(line,'Undo spelling',()=>quick({action:'undo',field:'display_name',turns:[e.turn],event:e.id,reason:'Revisit spelling'}));
+   }button(line,'#'+e.id+' · '+tm(e.start_ms),()=>play(e.turn));
    el(line,'span',' '+e.type+' · '+JSON.stringify(e.value)+' · turn '+e.turn+' · occurrence '+(e.occurrence??'?')+(e.conflicts.length?' · conflicts '+e.conflicts:''));
    if(e.type==='testimony')button(line,'Select claim',()=>{selected.clear();selected.add(e.turn);$('#event').value=e.id;$('#field').value='organization';draw(pos)});
   }
@@ -90,8 +130,9 @@ function draw(n){
   const t=turn(id),r=el(box,'p');r.id='t'+id;
   const c=el(r,'input');c.type='checkbox';c.checked=selected.has(id);c.onchange=()=>{if(c.checked)selected.add(id);else selected.delete(id);scope()};
   button(r,'▶ '+tm(t.start_ms)+' · '+id,()=>play(id));
+  if(!assisted)el(r,'small',' '+((t.end_ms-t.start_ms)/1000).toFixed(1)+' seconds');
   if(assisted){
-   el(r,'span',' '+t.text);
+   el(r,'span',' '+t.text);if(corrected?.[id])el(r,'p','Reviewed spelling · '+corrected[id]);
    const d=el(r,'details');el(d,'summary','Surrounding turns');
    for(const x of turns.slice(Math.max(0,id-3),id+2)){button(d,tm(x.start_ms),()=>play(x.id));el(d,'p',(x.speaker??'?')+' · '+x.text)}
   }
@@ -100,6 +141,11 @@ function draw(n){
 }
 function historyList(){
  $('#summary').textContent=entries().length+' pending records · '+(assisted?'review v'+previous:'independent');
+ const reviewed=new Set(assisted?data.edits.filter(d=>d.field==='identity').flatMap(d=>d.turns):data.labels.map(l=>l.turn));
+ groups.forEach((g,i)=>{
+  const count=g.turns.filter(t=>reviewed.has(t)).length;
+  const opt=$('#pick').options[i];opt.textContent=opt.textContent.split(' · marked ')[0]+(count?' · marked '+count+'/'+g.turns.length:'');
+ });
  const list=$('#history');list.replaceChildren();
  entries().forEach((d,i)=>{const row=el(list,'p');button(row,'Remove',()=>{entries().splice(i,1);dirty=true;historyList()});el(row,'span',' '+JSON.stringify(d))});
 }
@@ -113,6 +159,7 @@ $('#add').onclick=()=>{
   const local_name=!claim&&['correct','split','link'].includes(action)?$('#local').value.trim()||null:null;
   const identity=claim||local_name||['unknown','mixed','undo'].includes(action)?null:$('#identity').value.trim();
   const event=claim?Number($('#event').value):null;
+  if(!claim&&action==='confirm'&&ids.some(i=>!p.groups.some(g=>g.turns.includes(i)&&g.variants.recognition.identity===identity)))return error('Use Correct to assign an identity without a matching proposal.');
   if(!reason||identity!==null&&!Object.hasOwn(p.people,identity))return error('Enter a reason and select an identity when needed.');
   if(claim&&(ids.length!==1||p.events[event-1]?.type!=='testimony'||p.events[event-1]?.turn!==ids[0]))return error('Use Select claim on one testimony event.');
   if(data.edits.some(e=>e.field===field&&e.event===event&&e.turns.some(t=>selected.has(t))))return error('Remove the overlapping pending decision first.');

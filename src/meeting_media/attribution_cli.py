@@ -10,6 +10,7 @@ import typer
 from pydantic import ValidationError
 
 from . import assessment, assignments, references
+from .hearing import bind_hearing
 from .store import connect
 from .targets import ROOT
 from .tracker import Problem
@@ -58,8 +59,11 @@ def propose(
     snapshot: str | None = None,
     job_path: Path | None = None,
     floor: bool = False,
+    meeting_file: Path | None = None,
 ):
     """Freeze proposals on one eligible archive or the pinned private hearing."""
+    if meeting_file and (not benchmark or floor or not snapshot):
+        raise typer.BadParameter("meeting-file requires --benchmark --snapshot for Judiciary")
     if benchmark == bool(asset) or ((job_path or floor) and not benchmark):
         raise typer.BadParameter("choose --asset or --benchmark")
     with database(ctx, benchmark) as db:
@@ -68,6 +72,8 @@ def propose(
             if benchmark
             else assignments.archive(db, ctx.obj, asset)
         )
+        if meeting_file:
+            data = bind_hearing(db, data, snapshot, meeting_file)
         typer.echo(assignments.propose(db, data, ctx.obj.reference_minutes, snapshot))
 
 
@@ -101,6 +107,7 @@ def worksheet(ctx: typer.Context, run: str, benchmark: bool = False, assisted: b
         if assisted:
             data.update(
                 predictions=p,
+                corrected=assignments.corrected_names(source, p, assignments.decisions(rows)),
                 previous=len(rows),
                 decisions=list(assignments.decisions(rows).values()),
             )
@@ -119,6 +126,10 @@ def worksheet(ctx: typer.Context, run: str, benchmark: bool = False, assisted: b
             .replace("__PAYLOAD__", json.dumps(data).replace("<", "\\u003c"))
         )
         path = folder / (f"assisted-{len(rows)}.html" if assisted else "independent.html")
+        if path.exists() and path.read_bytes() != page.encode():
+            from .store import digest
+
+            path = path.with_stem(path.stem + "-" + digest(page.encode())[:12])
         write_once(path, page.encode())
         typer.echo(path.resolve())
 
@@ -136,9 +147,15 @@ def report(
     benchmark: bool = False,
     labels: Path | None = None,
     output: Path | None = None,
+    compare_to: str | None = None,
 ):
     with database(ctx, benchmark) as db:
-        result = assessment.report(db, run, labels.read_bytes() if labels else None)
+        raw = labels.read_bytes() if labels else None
+        result = (
+            assessment.compare(db, run, compare_to, raw)
+            if compare_to
+            else assessment.report(db, run, raw)
+        )
         text = json.dumps(result, indent=2)
         if output:
             write_once(output, text.encode())

@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from .assignments import Strict, frozen, history, mapping
+from .assignments import Strict, corrected_names, decisions, frozen, history, mapping
 from .attribution import LEVELS, norm
 from .metrics import ratio
 from .references import require
@@ -115,6 +115,17 @@ def report(db, run, raw=None):
     rows = history(db, run)
     result = {
         "run": run,
+        "algorithm": source["algorithm"],
+        "context_revision": source["context_revision"],
+        "name_suggestions": sum(bool(e.get("spellings")) for e in p["events"]),
+        "corrected_turns": corrected_names(source, p, decisions(rows)),
+        "clusters_with_roster_leads": sum(
+            any(
+                p["people"][c["identity"]]["kind"] != "witness"
+                for c in g["variants"]["recognition"]["alternatives"]
+            )
+            for g in p["groups"]
+        ),
         "source": source["revision"],
         "snapshot": source["pair"],
         "hints": p["hints"],
@@ -142,6 +153,10 @@ def report(db, run, raw=None):
         result["variants"][level] = measure(
             turns, p["people"], labels, names, {k: t["speaker"] for k, t in turns.items()}
         ) | {
+            "proposed_ms": sum(
+                turns[i]["end_ms"] - turns[i]["start_ms"] for i, v in names.items() if v
+            ),
+            "total_ms": sum(t["end_ms"] - t["start_ms"] for t in turns.values()),
             "proposed_turns": sum(bool(v) for v in names.values()),
             "total_abstentions": len(turns) - sum(bool(v) for v in names.values()),
         }
@@ -159,3 +174,39 @@ def report(db, run, raw=None):
         else None
     )
     return result
+
+
+def compare(db, run, baseline, raw=None):
+    current, _ = frozen(db, run)
+    prior, _ = frozen(db, baseline)
+    require(
+        all(
+            current[k] == prior[k]
+            for k in (
+                "environment",
+                "asset",
+                "revision",
+                "normalized",
+                "turns",
+                "origin",
+                "duration_ms",
+            )
+        ),
+        "different recording or segmentation",
+    )
+
+    def labels(target):
+        if not raw:
+            return None
+        ref = Reference.model_validate_json(raw)
+        require(ref.run in (run, baseline), "unrelated independent labels")
+        require(
+            all(not (l.identity or "").startswith("witness:") for l in ref.labels),
+            "use independent names or person codes for local witnesses",
+        )
+        return ref.model_copy(update={"run": target}).model_dump_json()
+
+    return {
+        "baseline": report(db, baseline, labels(baseline)),
+        "current": report(db, run, labels(run)),
+    }

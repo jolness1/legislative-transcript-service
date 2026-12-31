@@ -320,3 +320,47 @@ def test_chamber_quotation_mixed_and_rejection(env):
         a.submit(db, reject.replace('"version": 1', '"version": 1, "version": 1'))
     a.submit(db, reject)
     assert a.mapping(data, out, a.history(db, run))[1]["identity"] is None
+
+
+def test_observed_private_review(env):
+    _db, _, src, p = env
+    src = sample(src, (1, INTRO))
+    src["meeting"]["day"] = "2027-01-05"
+    p["roster"]["legislators"][0]["terms"][0].update(start=None, basis="observed")
+    out = rules.infer(src, p)
+    person = out["people"][ALEX]
+    assert person["observed"] and person["member"] and not person["eligible"]
+    assert out["groups"][0]["variants"]["recognition"]["identity"] == ALEX
+    src["meeting"].update(kind="nonstanding", session_id=None, legislature_id=3)
+    p["roster"]["committees"][0]["kind"] = "nonstanding"
+    p["roster"]["memberships"][0]["kind"] = "nonstanding"
+    assert ALEX not in rules.infer(src, p)["people"]
+
+
+def test_spelling_and_comparison(env):
+    db, _, src, _p = env
+    src = sample(src, (1, "My name is Alex Exampel."), (2, "I agree."))
+    one = a.propose(db, src, clock=NOW)
+    _, out = a.frozen(db, one)
+    e = next(e for e in out["events"] if e.get("spellings"))
+    edit = {
+        "action": "correct",
+        "turns": [1],
+        "identity": ALEX,
+        "field": "display_name",
+        "event": e["id"],
+    }
+    with pytest.raises(ValueError):
+        a.submit(db, batch(one, 0, edit | {"identity": "staff:3:101"}))
+    a.submit(db, batch(one, 0, edit))
+    assert assessment.report(db, one)["corrected_turns"] == {1: "My name is Alex Example."}
+    assert a.frozen(db, one)[0]["turns"][0]["text"] == "My name is Alex Exampel."
+    assert a.mapping(src, out, a.history(db, one))[0]["identity"] is None
+    a.submit(db, batch(one, 1, edit | {"action": "undo", "identity": None}))
+    assert not assessment.report(db, one)["corrected_turns"]
+    two = a.propose(db, src | {"context_revision": "new"}, clock=NOW)
+    raw = json.dumps({"version": 1, "run": one, "labels": [{"turn": 1, "person": "A"}]})
+    stats = assessment.compare(db, two, one, raw)
+    assert stats["current"]["reviewed"] == stats["baseline"]["reviewed"] == 1
+    with pytest.raises(ValueError):
+        assessment.compare(db, one, a.propose(db, src | {"revision": "other"}, clock=NOW), raw)
