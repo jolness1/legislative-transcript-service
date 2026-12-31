@@ -101,7 +101,7 @@ class SpeakerInfo(BaseModel):
     attribution_status: Literal["unknown", "verified"]
 
 
-class TranscriptPage(Page):
+class DisplayPage(Page):
     format: Literal["display"] = "display"
     source_video_url: str
     provider: str
@@ -110,7 +110,23 @@ class TranscriptPage(Page):
     timeline_status: Alignment
     audio_coverage: Literal["complete"]
     speech_coverage: Literal["unverified"]
+
+
+class TranscriptPage(DisplayPage):
     speakers: list[SpeakerInfo]
+    turns: list[Turn]
+
+
+class ReviewedSpeaker(SpeakerInfo):
+    legislator_id: PositiveInt | None
+    role: Literal["senator", "representative"] | None
+    district: str | None
+
+
+class ReviewedPage(DisplayPage):
+    attribution: Literal["reviewed"] = "reviewed"
+    attribution_revision: Hash
+    speakers: list[ReviewedSpeaker]
     turns: list[Turn]
 
 
@@ -305,6 +321,88 @@ def bill_sections(db, settings, session, bill):
     return BillSections(occurrences=result)
 
 
+def reviewed_mapping(db, settings, key, asset, revision, doc, pin):
+    baseline = fingerprint(["anonymous-v1", settings.environment, asset, revision])
+    if pin == baseline:
+        return baseline, {}
+    row = db.execute(
+        """
+        SELECT r.*,a.input FROM attribution_releases r
+        JOIN attribution_runs a ON a.id=r.run
+        LEFT JOIN attribution_heads h ON h.asset=r.asset AND h.revision=r.revision
+        WHERE r.asset=? AND r.revision=? AND r.id=coalesce(?,h.release)
+        AND NOT EXISTS (SELECT 1 FROM attribution_revoked WHERE release=r.id)
+        """,
+        (asset, revision, pin),
+    ).fetchone()
+    if row:
+        data = json.loads(row["input"])
+        mapping = json.loads(row["mapping"])
+        if (
+            fingerprint(data) != row["run"]
+            or fingerprint([row["run"], row["version"], mapping]) != row["id"]
+            or [(a["turn"], a["source"]) for a in mapping] != [(t.id, t.speaker) for t in doc.turns]
+        ):
+            raise Problem(503, "unavailable")
+        meeting = selection(db, settings, asset)
+        links = [
+            r[0]
+            for r in db.execute(
+                "SELECT link_id FROM meeting_asset_links WHERE meeting=? AND asset=? ORDER BY link_id",
+                (key, asset),
+            )
+        ]
+        compatible = (
+            data["environment"] == settings.environment
+            and data["asset"] == asset
+            and data["revision"] == revision
+            and data["normalized"] == doc.asr.normalized_hash
+            and data["meeting"]["links"] == links
+            and all(
+                data["meeting"][k] == meeting[k]
+                for k in ("key", "session_id", "legislature_id", "day", "kind", "code", "title")
+            )
+            and data["context_revision"]
+            == navigation(db, key, asset, revision, doc).context_revision
+        )
+        if data["manifest"]:
+            m = data["manifest"]
+            current = db.execute(
+                """SELECT p.roster,p.bills FROM reference_sync s
+                JOIN reference_pairs p ON p.id=s.current WHERE s.session=?""",
+                (m["session_id"],),
+            ).fetchone()
+            compatible = (
+                compatible
+                and current
+                and all(current[k] == m[k]["sha256"] for k in ("roster", "bills"))
+            )
+        if compatible:
+            return row["id"], {a["turn"]: a for a in mapping}
+    if pin:
+        raise Problem(409, "attribution_changed")
+    return baseline, {}
+
+
+def reviewed_speakers(doc, assignments):
+    speakers = {}
+    for turn in doc.turns:
+        a = assignments.get(turn.id, {})
+        sid = a.get("speaker", turn.speaker)
+        if sid is None:
+            continue
+        display = a.get("display", {}) if a.get("status") == "verified" else {}
+        speakers[sid] = ReviewedSpeaker(
+            id=sid,
+            name=display.get("name"),
+            attribution_status="verified" if display else "unknown",
+            legislator_id=display.get("id"),
+            role=display.get("role"),
+            district=display.get("district"),
+        )
+    return [speakers[s] for s in sorted(speakers)]
+
+
 def transcript(
     db,
     settings,
@@ -316,9 +414,13 @@ def transcript(
     format="display",
     section=None,
     context_revision=None,
+    attribution=None,
+    attribution_revision=None,
 ):
     if (
         (after and not revision)
+        or (attribution_revision and not revision)
+        or (attribution and after and not attribution_revision)
         or bool(section) != bool(context_revision)
         or (section and not revision)
     ):
@@ -335,6 +437,11 @@ def transcript(
         if s.start_ms is None or s.end_ms is None:
             raise Problem(409, "unresolved_bounds")
         lo, hi = s.start_ms, s.end_ms
+    assignments: dict = {}
+    if attribution:
+        attribution_revision, assignments = reviewed_mapping(
+            db, settings, key, asset, rev, doc, attribution_revision
+        )
     rows = [t for t in doc.turns if t.id > after and lo <= t.start_ms < hi]
     page = rows[:limit]
     edge = {
@@ -360,14 +467,13 @@ def transcript(
                 id=t.id,
                 start_ms=t.start_ms,
                 end_ms=t.end_ms,
-                speaker=t.speaker,
+                speaker=assignments.get(t.id, {}).get("speaker", t.speaker),
                 text=t.text,
                 display_text=display if display != t.text else None,
                 boundary=t.id in edge,
             )
         )
-    return TranscriptPage(
-        **common,
+    common.update(
         source_video_url=ref.source_video_url,
         provider=doc.asr.provider,
         model=doc.asr.model,
@@ -375,9 +481,18 @@ def transcript(
         timeline_status=doc.audio.timeline_status,
         audio_coverage=doc.audio.coverage,
         speech_coverage=doc.speech_coverage,
+        turns=turns,
+    )
+    if attribution:
+        return ReviewedPage(
+            **common,
+            attribution_revision=attribution_revision,
+            speakers=reviewed_speakers(doc, assignments),
+        )
+    return TranscriptPage(
+        **common,
         speakers=[
-            SpeakerInfo(id=s.speaker_id, name=s.name, attribution_status=s.status)
+            SpeakerInfo(id=s.speaker_id, name=None, attribution_status="unknown")
             for s in doc.speakers
         ],
-        turns=turns,
     )

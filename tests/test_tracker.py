@@ -176,7 +176,7 @@ def test_demo_and_openapi(tmp_path):
 
     spec = contract()
     assert spec == json.loads(Path("docs/openapi.json").read_bytes())
-    settings = example(tmp_path / "isolated")
+    settings = example(tmp_path / "isolated", reviewed=True)
     api = application(settings, "demo")
     with httpx.Client(
         transport=httpx.WSGITransport(app=api),
@@ -188,6 +188,7 @@ def test_demo_and_openapi(tmp_path):
             ("/v1/meetings/{meeting_key}", "/v1/meetings/" + KEY),
             ("/v1/recordings/{asset_uuid}/transcript", PATH),
             ("/v1/recordings/{asset_uuid}/transcript", PATH + "?format=compact"),
+            ("/v1/recordings/{asset_uuid}/transcript", PATH + "?attribution=reviewed"),
             ("/v1/recordings/{asset_uuid}/sections", BASE + "/sections"),
             ("/v1/bills/{session_id}/{bill_id}", "/v1/bills/3/12345"),
         ]:
@@ -345,3 +346,134 @@ def test_refuses_duplicate_or_over_budget_submission(env):
         client.get("/v1/meetings/" + KEY).json()["meetings"][0]["recordings"][0]["state"]
         == "needs_review"
     )
+
+
+def test_reviewed_paging_and_correction(env):
+    import json
+    import sqlite3
+    from contextlib import closing
+
+    from meeting_media import assignments
+    from meeting_media.demo import reviewed_example
+
+    db, s, c = env
+    revision = ready(db, s)
+    reconcile(db, s)
+
+    def originals():
+        with closing(sqlite3.connect(s.root / "asr/jobs.sqlite")) as ledger:
+            return (
+                c.get(PATH).content,
+                c.get(PATH + "?format=compact").content,
+                db.execute("SELECT document FROM asr_revisions").fetchone()[0],
+                list(ledger.execute("SELECT * FROM trials")),
+                [p.read_bytes() for p in (s.root / "audio" / ASSET).glob("*.m4a")],
+            )
+
+    before = originals()
+    params = {"attribution": "reviewed", "limit": 2}
+    base = c.get(PATH, params=params)
+    baseline = base.json()["attribution_revision"]
+    assert all(x["legislator_id"] is None for x in base.json()["speakers"])
+    run, first = reviewed_example(db, s)
+    old = c.get(PATH, params=params, headers={"If-None-Match": base.headers["etag"]})
+    assert old.status_code == 200 and old.json()["attribution_revision"] == first
+    assert old.json()["speakers"][1] == {
+        "id": 2,
+        "name": "Alex Example",
+        "attribution_status": "verified",
+        "legislator_id": 101,
+        "role": "representative",
+        "district": "HD 39",
+    }
+    assert old.json()["public"] is False and old.json()["editorial_status"] == "unreviewed"
+    assert (
+        old.headers["vary"] == "Authorization"
+        and old.headers["cache-control"] == "private, no-cache"
+    )
+    headers = {"If-None-Match": old.headers["etag"]}
+    assert c.get(PATH, params=params, headers=headers).status_code == 304
+    assert (
+        c.get(PATH, params=params, headers=headers | {"Authorization": "Bearer wrong"}).status_code
+        == 401
+    )
+    more = params | {"revision": revision, "after": 2}
+    for q in [
+        more,
+        {"attribution": "off"},
+        {"attribution_revision": first},
+        params | {"format": "compact"},
+        params | {"attribution_revision": "bad"},
+    ]:
+        assert c.get(PATH, params=q).status_code == 400
+
+    def page(pin):
+        return c.get(PATH, params=more | {"attribution_revision": pin})
+
+    assert page(baseline).json()["speakers"] == base.json()["speakers"]
+    assert page("0" * 64).json() == {"error": "attribution_changed"}
+    change = {
+        "run": run,
+        "version": 1,
+        "previous": 1,
+        "reviewer": "editor",
+        "seconds": 10,
+        "edits": [
+            {
+                "action": "split",
+                "turns": [3],
+                "identity": "legislator:3:101",
+                "reason": "correct turn",
+            },
+            {
+                "action": "correct",
+                "turns": [2],
+                "local_name": "Private visitor",
+                "reason": "private",
+            },
+        ],
+    }
+    assignments.submit(db, json.dumps(change))
+    second = assignments.activate(db, run, 2)
+    now = c.get(PATH, params=params, headers=headers)
+    assert now.status_code == 200 and now.json()["attribution_revision"] == second != first
+    assert "Private visitor" not in now.text and "witness" not in now.text
+    assert page(first).json()["turns"][0]["speaker"] == 1
+    assert page(second).json()["turns"][0]["speaker"] == 3
+    assert page(second).json()["speakers"] == now.json()["speakers"]
+    assert originals() == before
+    assert assignments.activate(db, run, 1) == first
+    assert c.get(PATH, params=params, headers=headers).status_code == 304
+    assignments.revoke(db, first, "incorrect")
+    assert page(first).status_code == 409 and page(first).json()["error"] == "attribution_changed"
+    assert c.get(PATH, params=params).json()["attribution_revision"] == baseline
+    assignments.activate(db, run, 2)
+    section = more | {
+        "section": "17-2",
+        "context_revision": c.get(BASE + "/sections").json()["context_revision"],
+        "attribution_revision": second,
+    }
+    assert c.get(PATH, params=section).json()["turns"][0]["speaker"] == 3
+    reconcile(db, s, third=42)
+    assert c.get(PATH, params=section).json()["error"] == "context_changed"
+    assert page(second).json()["error"] == "attribution_changed"
+    assert c.get(PATH, params=params).json()["attribution_revision"] == baseline
+    with db:
+        db.execute("UPDATE meetings SET status='cancelled'")
+    assert page(second).status_code == 404
+
+
+def test_mapping_scope(env):
+    from meeting_media.demo import reviewed_example
+
+    db, s, c = env
+    rev = ready(db, s)
+    _, pin = reviewed_example(db, s)
+    pipeline.register(db, s, ASSET, manifest(s, b"new"))
+    new = submit(db, s, lambda r: httpx.Response(200, json=result()))
+    params = {"attribution": "reviewed", "attribution_revision": pin}
+    assert c.get(PATH, params=params | {"revision": new}).json() == {"error": "attribution_changed"}
+    assert c.get(PATH, params=params | {"revision": rev}).status_code == 200
+    with db:
+        db.execute("UPDATE reference_sync SET current=NULL")
+    assert c.get(PATH, params=params | {"revision": rev}).status_code == 409

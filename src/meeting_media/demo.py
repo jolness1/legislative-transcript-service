@@ -1,13 +1,14 @@
 """Fictional, ephemeral Tracker contract data. No audio processing or API keys."""
 
+import json
 from contextlib import closing
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import httpx
 
+from . import assignments, events, montana, references, trials
 from . import canonical as pipeline
-from . import events, montana, trials
 from .config import Settings
 from .store import connect, digest
 
@@ -118,7 +119,31 @@ class DemoSettings(Settings):
         return self.directory
 
 
-def example(directory: Path):
+def reviewed_example(db, s):
+    """Fictional editorial decision at a fixed fixture clock."""
+    clock = datetime(2027, 1, 12, 16, tzinfo=UTC)
+    references.sync(db, s, 3, Path(__file__).parent, now=clock)
+    run = assignments.propose(db, assignments.archive(db, s, ASSET), clock=clock)
+    batch = {
+        "version": 1,
+        "reviewer": "demo",
+        "seconds": 1,
+        "run": run,
+        "previous": 0,
+        "edits": [
+            {
+                "turns": [2],
+                "identity": "legislator:3:101",
+                "action": "correct",
+                "reason": "fictional example",
+            }
+        ],
+    }
+    version = assignments.submit(db, json.dumps(batch))
+    return run, assignments.activate(db, run, version)
+
+
+def example(directory: Path, *, reviewed=False):
     directory.mkdir(exist_ok=False)
     s = DemoSettings(
         environment="fixtures",
@@ -141,4 +166,6 @@ def example(directory: Path):
             trials.change(ledger, request["job"], "complete", completed=1799164800)
         pipeline.promote(db, s, ASSET)
         reconcile(db, s)
+        if reviewed:
+            reviewed_example(db, s)
     return s

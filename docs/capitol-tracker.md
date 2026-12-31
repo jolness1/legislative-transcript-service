@@ -19,6 +19,7 @@ curl -fsS --retry 5 --retry-connrefused -H "$auth" "$base/meetings?date=2027-01-
 curl -fsS -H "$auth" "$base/meetings/mtleg:standing:session-3:101"
 curl -fsS -H "$auth" "$base/recordings/$asset/transcript"
 curl -fsS -H "$auth" "$base/recordings/$asset/transcript?format=compact"
+curl -fsS -H "$auth" "$base/recordings/$asset/transcript?attribution=reviewed&limit=2"
 curl -fsS -H "$auth" "$base/recordings/$asset/sections"
 curl -fsS -H "$auth" "$base/bills/3/12345"
 kill "$demo_pid"
@@ -74,6 +75,23 @@ Use the default `format=display`. Omitting `limit` retrieves the full recording 
 - Pauses and paragraph limits split long speeches. Suppress a repeated heading on adjacent known turns by the same speaker if desired. Keep each turn ID for linking. Avoid grouping unknown speakers together.
 - Timestamps are integer milliseconds measured from the full archive start, including pre-roll. Intervals are end-exclusive. Use timestamps as approximate navigation when `timeline_status` is estimated. Point timestamps receive a minimum one-millisecond display interval. Original word timing is retained privately.
 - `audio_coverage=complete` describes the audio files. Speech coverage remains unverified. All current responses are private and machine-generated (`public=false`, `editorial_status=unreviewed`). Do not proxy this private endpoint to the public website or publish unreviewed quotes. A public release policy is a separate decision.
+
+### Reviewed speaker display
+
+Default display and compact remain anonymous. For reviewed display, request `GET /v1/recordings/{asset_uuid}/transcript?attribution=reviewed&limit=100`. The reply includes `format=display`, `attribution=reviewed` and a 64-character lowercase hexadecimal `attribution_revision`. Even when no reviewed mapping is active, the reply supplies a deterministic anonymous revision. The demo supplies this fictional speaker.
+
+```json
+{"id":2,"name":"Alex Example","attribution_status":"verified","legislator_id":101,"role":"representative","district":"HD 39"}
+```
+
+Show identity fields only for verified entries. Resolve legislator IDs through the appropriate session or legislature in Tracker. Role and district can be null. Unknown, withheld staff and private witnesses have unknown status with all four identity fields null. Names in the original spoken text remain part of the transcript. Speaker review does not change `public=false` or `editorial_status=unreviewed`.
+
+1. Keep the first page's `revision` and `attribution_revision`. For every subsequent request supply both, `attribution=reviewed` and `after=next_after`. For a section keep `section` and `context_revision` as well. An explicit attribution pin always requires a transcript revision.
+2. A correction changes the current mapping. Previously permitted pinned pages continue on the same mapping. A revoked, incompatible or mis-scoped mapping returns HTTP 409 with `attribution_changed`. Discard partial results and restart from the current first page. Withdrawal still takes precedence. A changed meeting, marker context or reference content conservatively withholds the whole mapping pending review.
+3. Revalidate the unpinned first page with its ETag to discover changes. Key named derivatives by authorization context, asset UUID, transcript revision, attribution revision and any section/context filters. Invalidate on correction or withdrawal. Keep responses private.
+4. Remapping applies across the full recording before paging. One original cluster may split into several IDs. Several clusters can share an ID. Compact rejects attribution parameters. Join compact to reviewed turns by **asset UUID, transcript revision and turn ID**. Speaker numbers may differ.
+
+[Operator workflow and reference export](speaker-attribution.md) covers the file-based integration, review and rollback. Run `uv run --locked meeting-media status` once on the configured service database to apply migrations before starting the read-only server.
 
 ### Optional pagination
 

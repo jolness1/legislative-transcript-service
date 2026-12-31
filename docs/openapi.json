@@ -428,6 +428,258 @@
           "turns"
         ],
         "title": "TranscriptPage",
+        "type": "object",
+        "not": {
+          "required": [
+            "attribution_revision"
+          ]
+        }
+      },
+      "ReviewedSpeaker": {
+        "properties": {
+          "id": {
+            "exclusiveMinimum": 0,
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "attribution_status": {
+            "enum": [
+              "unknown",
+              "verified"
+            ],
+            "title": "Attribution Status",
+            "type": "string"
+          },
+          "legislator_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legislator Id"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "senator",
+                  "representative"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "district": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "District"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "attribution_status",
+          "legislator_id",
+          "role",
+          "district"
+        ],
+        "title": "ReviewedSpeaker",
+        "type": "object"
+      },
+      "ReviewedPage": {
+        "properties": {
+          "schema_version": {
+            "const": "1.0",
+            "default": "1.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "meeting_key": {
+            "title": "Meeting Key",
+            "type": "string"
+          },
+          "asset_uuid": {
+            "format": "uuid",
+            "title": "Asset Uuid",
+            "type": "string"
+          },
+          "revision": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Revision",
+            "type": "string"
+          },
+          "source_kind": {
+            "const": "asr_audio",
+            "default": "asr_audio",
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "editorial_status": {
+            "const": "unreviewed",
+            "default": "unreviewed",
+            "title": "Editorial Status",
+            "type": "string"
+          },
+          "public": {
+            "const": false,
+            "default": false,
+            "title": "Public",
+            "type": "boolean"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "context_revision": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Revision"
+          },
+          "next_after": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After"
+          },
+          "format": {
+            "const": "display",
+            "default": "display",
+            "title": "Format",
+            "type": "string"
+          },
+          "source_video_url": {
+            "title": "Source Video Url",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "duration_ms": {
+            "exclusiveMinimum": 0,
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "timeline_status": {
+            "enum": [
+              "verified",
+              "estimated",
+              "uncertain",
+              "unavailable"
+            ],
+            "title": "Timeline Status",
+            "type": "string"
+          },
+          "audio_coverage": {
+            "const": "complete",
+            "title": "Audio Coverage",
+            "type": "string"
+          },
+          "speech_coverage": {
+            "const": "unverified",
+            "title": "Speech Coverage",
+            "type": "string"
+          },
+          "attribution": {
+            "const": "reviewed",
+            "default": "reviewed",
+            "title": "Attribution",
+            "type": "string"
+          },
+          "attribution_revision": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Attribution Revision",
+            "type": "string"
+          },
+          "speakers": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewedSpeaker"
+            },
+            "title": "Speakers",
+            "type": "array"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/components/schemas/Turn"
+            },
+            "title": "Turns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "schema_version",
+          "meeting_key",
+          "asset_uuid",
+          "revision",
+          "source_kind",
+          "editorial_status",
+          "public",
+          "section",
+          "context_revision",
+          "next_after",
+          "format",
+          "source_video_url",
+          "provider",
+          "model",
+          "duration_ms",
+          "timeline_status",
+          "audio_coverage",
+          "speech_coverage",
+          "attribution",
+          "attribution_revision",
+          "speakers",
+          "turns"
+        ],
+        "title": "ReviewedPage",
         "type": "object"
       },
       "CompactPage": {
@@ -1458,7 +1710,7 @@
     "/v1/recordings/{asset_uuid}/transcript": {
       "get": {
         "operationId": "recordingTranscript",
-        "description": "Omit limit for the full transcript. Supply revision with after. A section requires both revision and context_revision. Compact rows are [turn ID, speaker ID or null, text].",
+        "description": "Omit limit for the full transcript. Supply revision with after. A section requires both revision and context_revision. Reviewed display requires attribution=reviewed. Pin revision and attribution_revision for subsequent pages. Restart on 409 attribution_changed. Compact rejects attribution parameters. Compact rows are [turn ID, speaker ID or null, text].",
         "parameters": [
           {
             "name": "asset_uuid",
@@ -1529,6 +1781,26 @@
             }
           },
           {
+            "name": "attribution",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "reviewed"
+              ]
+            }
+          },
+          {
+            "name": "attribution_revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
             "name": "If-None-Match",
             "in": "header",
             "required": false,
@@ -1556,15 +1828,11 @@
                     },
                     {
                       "$ref": "#/components/schemas/CompactPage"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReviewedPage"
                     }
-                  ],
-                  "discriminator": {
-                    "propertyName": "format",
-                    "mapping": {
-                      "display": "#/components/schemas/TranscriptPage",
-                      "compact": "#/components/schemas/CompactPage"
-                    }
-                  }
+                  ]
                 }
               }
             }

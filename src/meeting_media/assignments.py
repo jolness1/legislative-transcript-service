@@ -464,6 +464,10 @@ def activate(db, run, version):
         rows = history(db, run)
         require(0 < version <= len(rows), "unknown review version")
         assignments = mapping(source, p, rows[:version])
+        for assignment in assignments:
+            person = p["people"].get(assignment["identity"])
+            if person and person["kind"] == "legislator" and person["eligible"]:
+                assignment["display"] = {k: person[k] for k in ("id", "name", "role", "district")}
         release = fingerprint([run, version, assignments])
         require(
             not db.execute(

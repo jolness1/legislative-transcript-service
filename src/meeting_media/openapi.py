@@ -3,12 +3,12 @@
 import json
 from pathlib import Path
 
-from .tracker import BillSections, CompactPage, Meetings, Sections, TranscriptPage
+from .tracker import BillSections, CompactPage, Meetings, ReviewedPage, Sections, TranscriptPage
 
 
 def contract():
     schemas = {}
-    for model in (Meetings, TranscriptPage, CompactPage, Sections, BillSections):
+    for model in (Meetings, TranscriptPage, ReviewedPage, CompactPage, Sections, BillSections):
         schema = model.model_json_schema(
             mode="serialization", ref_template="#/components/schemas/{model}"
         )
@@ -17,6 +17,7 @@ def contract():
     for entry in schemas.values():
         # All projections serialize explicitly, including null and constant fields.
         entry["required"] = list(entry["properties"])
+    schemas["TranscriptPage"]["not"] = {"required": ["attribution_revision"]}
     text = {"type": "string"}
     positive = {"type": "integer", "minimum": 1}
     revision = text | {"pattern": "^[a-f0-9]{64}$"}
@@ -28,6 +29,8 @@ def contract():
         "bill_id": positive,
         "revision": revision,
         "context_revision": revision,
+        "attribution": text | {"enum": ["reviewed"]},
+        "attribution_revision": revision,
         "limit": positive | {"maximum": 500},
         "after": positive | {"maximum": 999999999},
         "section": text,
@@ -51,17 +54,7 @@ def contract():
                 }
             )
         refs = [{"$ref": "#/components/schemas/" + m.__name__} for m in models]
-        body = (
-            refs[0]
-            if len(refs) == 1
-            else {
-                "oneOf": refs,
-                "discriminator": {
-                    "propertyName": "format",
-                    "mapping": {"display": refs[0]["$ref"], "compact": refs[1]["$ref"]},
-                },
-            }
-        )
+        body = refs[0] if len(refs) == 1 else {"oneOf": refs}
         responses = {
             "200": {
                 "description": "Private response",
@@ -131,9 +124,19 @@ def contract():
     route(
         base + "transcript",
         "recordingTranscript",
-        ["asset_uuid", "revision", "limit", "after", "section", "context_revision", "format"],
-        [TranscriptPage, CompactPage],
-        "Omit limit for the full transcript. Supply revision with after. A section requires both revision and context_revision. Compact rows are [turn ID, speaker ID or null, text].",
+        [
+            "asset_uuid",
+            "revision",
+            "limit",
+            "after",
+            "section",
+            "context_revision",
+            "format",
+            "attribution",
+            "attribution_revision",
+        ],
+        [TranscriptPage, CompactPage, ReviewedPage],
+        "Omit limit for the full transcript. Supply revision with after. A section requires both revision and context_revision. Reviewed display requires attribution=reviewed. Pin revision and attribution_revision for subsequent pages. Restart on 409 attribution_changed. Compact rejects attribution parameters. Compact rows are [turn ID, speaker ID or null, text].",
     )
     return {
         "openapi": "3.1.0",

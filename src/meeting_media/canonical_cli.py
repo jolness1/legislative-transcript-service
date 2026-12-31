@@ -101,7 +101,9 @@ def serve(ctx: typer.Context, port: int = typer.Option(8765, min=1, max=65535), 
     with ExitStack() as stack:
         settings = ctx.obj
         if demo:
-            settings = example(Path(stack.enter_context(TemporaryDirectory())) / "demo")
+            settings = example(
+                Path(stack.enter_context(TemporaryDirectory())) / "demo", reviewed=True
+            )
         try:
             handler = application(settings, os.getenv("TRANSCRIPT_API_TOKEN"))
         except ValueError as exc:

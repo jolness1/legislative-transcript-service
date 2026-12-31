@@ -41,7 +41,7 @@ def dispatch(db, settings, path, query):
         return tracker.bill_sections(db, settings, int(m[1]), int(m[2]))
     if m := re.fullmatch(r"/v1/recordings/([^/]+)/(transcript|sections)", path):
         asset = m[1]
-        for k in ("revision", "context_revision"):
+        for k in ("revision", "context_revision", "attribution_revision"):
             if k in q and not re.fullmatch("[a-f0-9]{64}", q[k]):
                 raise Problem(400, "invalid_revision")
         if m[2] == "sections":
@@ -56,7 +56,15 @@ def dispatch(db, settings, path, query):
             "after",
             "section",
             "context_revision",
+            "attribution",
+            "attribution_revision",
         } or q.get("format", "display") not in ("display", "compact"):
+            raise Problem(400, "invalid_query")
+        if (
+            q.get("attribution") not in (None, "reviewed")
+            or ("attribution_revision" in q and "attribution" not in q)
+            or ("attribution" in q and q.get("format") == "compact")
+        ):
             raise Problem(400, "invalid_query")
         for k in ("limit", "after"):
             if k in q and not re.fullmatch("[1-9][0-9]{0,8}", q[k]):
@@ -70,6 +78,8 @@ def dispatch(db, settings, path, query):
             revision=q.get("revision"),
             format=q.get("format", "display"),
             section=q.get("section"),
+            attribution=q.get("attribution"),
+            attribution_revision=q.get("attribution_revision"),
             context_revision=q.get("context_revision"),
             after=int(q.get("after", "0")),
             limit=int(q["limit"]) if "limit" in q else None,
