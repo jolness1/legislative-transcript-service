@@ -8,7 +8,32 @@ Capitol Tracker's backend will query our private read-only transcript API on dem
 
 Keep original text, audio times, word references and turn IDs immutable. Display copies can format spoken bill numbers. Compact v1 stays anonymous for later LLM summaries. Default display stays anonymous too. Private `attribution=reviewed` display is opt-in, with a recording-wide attribution revision. Join by asset, transcript revision and turn ID. Split speaker numbers may differ. Verification and release are separate decisions. Staff and witness identities stay private. No public endpoint.
 
-## Current checkpoint — bundled reference data
+## Tonight's scope · private transcript reads
+
+Ship the transcript API independently of reference refresh, attribution review and summaries. Tracker can start with anonymous display. The [Tracker guide](docs/capitol-tracker.md) includes a runnable demo and [OpenAPI](docs/openapi.json) describes the routes. The demo uses fictional data.
+
+- [x] Implement authenticated GET reads for meetings, recordings (sections and paginated display or compact transcript) and bill sections. Preserve revision pins, ETags, private caching and withdrawal behavior. Reads never trigger transcription.
+- [x] Smoke-test the production config against a disposable empty database in-process. Running `status` twice succeeded. `GET /v1/meetings?date=2027-01-05` returned 401 without credentials, 200 with an empty meetings array with the bearer and 304 on ETag revalidation. Authenticated POST returned 405. This checks the app only. Repeat against the deployed host.
+- [ ] Confirm the AWS host, persistent storage, private connection from Tracker and secret delivery. The CLI server is loopback-only for integration. Use a production WSGI server. Keep analysis outside the deployed route set. Give only Tracker's backend the transcript bearer.
+- [ ] Initialize or migrate the production SQLite database with `uv run --locked meeting-media --config config/production.toml status`. Preserve its blob directory. No production state was present locally at handoff. An empty meeting list can confirm connectivity but cannot validate transcript playback. Never seed production from development, fixtures or HB 121.
+- [ ] Verify unauthorized requests fail, authenticated meeting lookup succeeds, and analysis is unavailable. Once an eligible transcript exists, check sections, pagination, bill links, audio times and ETag revalidation from Tracker. Verify persistence across restart. Keep transcription, schedules and public release separate.
+
+## TRANSCRIPT-ATTRIBUTION-SPEC.md · developer handoff
+
+The spec and real reference bundle are local, outside git. A fresh clone can run the synthetic tests without either. Start with [speaker review commands](docs/speaker-attribution.md). The following checkpoint covers implementation through `f221b4a` on `transcription-testing`.
+
+| Phase | Implemented | Remaining work or limits |
+| --- | --- | --- |
+| F1 · reference import | `references.py` and `attribution_cli.py` support local or authenticated HTTPS sync, snapshots, freshness and status. Both bundled sessions validated offline. | Live Tracker sync and refresh cadence await deployment. See rollout below. Anonymous reads work independently. |
+| F2–F3 · evidence and matching | Migration 004, `assignments.py` and `attribution.py` freeze archive or benchmark runs. Rules-4 proposes recording-local identities using exchange evidence, retains alternatives and separates testimony claims. | Observed terms cannot authorize display. Shared microphones, competing seats and indirect introductions need review. Re-propose after input changes. Never copy decisions by cluster number. |
+| F4 · listening and decisions | Separate independent and assisted worksheets, scope previews, split/link, mixed speech, corrections, undo and version-checked transactional imports. Activation and revocation are explicit. | Preserve the original independent labels and chair decisions on their source runs. Unchecked turns are unreviewed. Spelling, identity and testimony decisions have separate effects. |
+| F5 · offline evaluation | `assessment.py` compares frozen predictions and reviews against partial labels. Judiciary and Senate runs are listed below. | The 177-turn sample informed tuning. No hearing-wide accuracy claim. The floor clip has no independent labels. Validate on an ordinary hearing before expanding automation. |
+| F6 · private display | `tracker.py` and `api.py` serve reviewed display with recording-wide pins, rollback and revocation. Only eligible verified legislators can be named. | No production mapping established here. On `409 attribution_changed`, discard cached named pages and restart. Leave compact output anonymous. |
+| F7 · ambiguous speaker experiment | Deferred. No model assigns or verifies speaker IDs. | Requires separate vendor and budget approval, a closed candidate list, abstention and held-out comparison. |
+
+**Decision on testimony.** Keep deterministic legislator matching and the existing rules as review evidence. Pause further organization and stance regex expansion. Future work on representation, conditional positions and summaries belongs to the separate hearing analysis pipeline below. It does not satisfy F7 or block the API launch.
+
+## Bundled reference data and review history
 
 - [x] Base attribution, evaluation and worksheet commands (27bc0e0), reviewed API (4baa866), rules-2 hardening (a620987). See [operator guide](docs/speaker-attribution.md) and [Tracker contract](docs/capitol-tracker.md). The local design spec is TRANSCRIPT-ATTRIBUTION-SPEC.md.
 - [x] Inspect private `reference-v1-handoff/`. Both sessions passed offline validation. Session 2 is 2025 (154 legislators, 1,759 bills). Session 3 is 2027 (150 legislators, 399 bills at export). Never substitute sessions. Track the schema and synthetic cases only. The real mirror and meeting file stay local.
@@ -19,7 +44,7 @@ Keep original text, audio times, word references and turn IDs immutable. Display
 - [x] Freeze new predictions for Judiciary and the held-out Senate floor clip using saved audio and results only. Compare coverage against rules-2. Record failures and unknowns. Generate independent and assisted review pages with context, samples, affected scope and fast decisions.
 - [x] Owner reviewed 177 turns and corrected the reference, saved under .state/benchmark/attribution/judiciary-reviewed-v2. Preserve original labels and the separate chair decisions. No automatic transfer of reviews between runs.
 - [x] Rules-4 scopes names to exchanges and separates organization, role, capacity and stance. Compare results below on the corrected sample. Development data informed these rules.
-- [ ] Prioritize organization evidence and legislator recognition. Review the short list before relaxing any thresholds. Keep prior chair decisions scoped to their checked turns. Resolve conflicting seats with Tracker before any release. A repeated witness can change clients. Never infer lobbying status from a role.
+- [ ] Prioritize legislator recognition when attribution work resumes. Review the short list before relaxing any thresholds. Keep prior chair decisions scoped to their checked turns. Resolve conflicting seats with Tracker before any release. A repeated witness can change clients. Never infer lobbying status from a role.
 - [ ] Validate on an ordinary shorter committee hearing with independently checked affiliations before generalizing. The Senate excerpt only checks behavior in a different setting. Do not request more transcription without approval.
 
 ### Evidence to preserve
@@ -36,7 +61,9 @@ See [offline replay instructions](docs/speaker-attribution.md#bundled-tracker-ha
 - Judiciary `2e0a16fcaf296725b656be875527a7eb7118a12e254100eccb0313e9b5649663`. Compared with rules-3, correct names increased from 30 to 94 on 177 labeled turns. Proposed names decreased from 431 to 386 across the full hearing. The 13 organization exchanges have no independent affiliation scores.
 - Senate `7bbb7d9c7c13a258377bf90e2cd10dea66d5a9cbec3362be38946bbb53744dee`. One recognition lead and no proposals. No independent labels.
 
-## Hearing analysis
+## Hearing analysis · deferred until after deployment
+
+See [local replay commands](docs/hearing-analysis.md). Migration 005 stores drafts and decisions. The private analysis route requires separate approval of each result. No automatic model benchmark or live summary rollout has happened.
 
 - [x] Replay a 45-turn HB 121 sample with assistant-authored replies and check audio citations. Keep speaker review separate. Only verified legislator mappings can supply official names and IDs.
 - [ ] Run an automatic model on the same sample. Check representation versus employment, personal testimony, conditional positions and amendments against the audio. Speaker labels alone cannot score these fields.
