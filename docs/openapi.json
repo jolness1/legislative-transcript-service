@@ -22,6 +22,433 @@
       }
     },
     "schemas": {
+      "Affiliation": {
+        "additionalProperties": false,
+        "properties": {
+          "organization": {
+            "maxLength": 700,
+            "minLength": 1,
+            "title": "Organization",
+            "type": "string"
+          },
+          "relationship": {
+            "enum": [
+              "role",
+              "representing",
+              "unknown"
+            ],
+            "title": "Relationship",
+            "type": "string"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "maxLength": 700,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Role"
+          },
+          "turns": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Turns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "organization",
+          "relationship",
+          "role",
+          "turns"
+        ],
+        "title": "Affiliation",
+        "type": "object"
+      },
+      "BillRef": {
+        "properties": {
+          "session_id": {
+            "exclusiveMinimum": 0,
+            "title": "Session Id",
+            "type": "integer"
+          },
+          "bill_id": {
+            "exclusiveMinimum": 0,
+            "title": "Bill Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session_id",
+          "bill_id"
+        ],
+        "title": "BillRef",
+        "type": "object"
+      },
+      "DisplayRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "anchor": {
+            "exclusiveMinimum": 0,
+            "title": "Anchor",
+            "type": "integer"
+          },
+          "speaker": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speaker"
+          },
+          "legislator_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legislator Id"
+          },
+          "legislator_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legislator Name"
+          },
+          "personal": {
+            "anyOf": [
+              {
+                "items": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "maxItems": 16,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Personal"
+          },
+          "affiliations": {
+            "items": {
+              "$ref": "#/components/schemas/Affiliation"
+            },
+            "title": "Affiliations",
+            "type": "array"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/Observation"
+            },
+            "title": "Observations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "anchor",
+          "speaker",
+          "legislator_id",
+          "legislator_name",
+          "personal",
+          "affiliations",
+          "position",
+          "observations"
+        ],
+        "title": "DisplayRecord",
+        "type": "object"
+      },
+      "Evidence": {
+        "additionalProperties": false,
+        "properties": {
+          "turn": {
+            "exclusiveMinimum": 0,
+            "title": "Turn",
+            "type": "integer"
+          },
+          "start_ms": {
+            "title": "Start Ms",
+            "type": "integer"
+          },
+          "end_ms": {
+            "title": "End Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "turn",
+          "start_ms",
+          "end_ms"
+        ],
+        "title": "Evidence",
+        "type": "object"
+      },
+      "Observation": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "maxLength": 700,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "turns": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Turns",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "argument",
+              "question",
+              "amendment",
+              "action",
+              "uncertainty"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "turns",
+          "kind"
+        ],
+        "title": "Observation",
+        "type": "object"
+      },
+      "Point": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "maxLength": 700,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "turns": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Turns",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "overview",
+              "support",
+              "opposition",
+              "question",
+              "amendment",
+              "action",
+              "uncertainty"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "turns",
+          "kind"
+        ],
+        "title": "Point",
+        "type": "object"
+      },
+      "Position": {
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "enum": [
+              "support",
+              "opposition",
+              "informational",
+              "conditional",
+              "mixed",
+              "unknown"
+            ],
+            "title": "Value",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "bill",
+              "amendment",
+              "unknown"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "qualification": {
+            "anyOf": [
+              {
+                "maxLength": 700,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Qualification"
+          },
+          "turns": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Turns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "value",
+          "scope",
+          "qualification",
+          "turns"
+        ],
+        "title": "Position",
+        "type": "object"
+      },
+      "AnalysisPage": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_uuid": {
+            "title": "Asset Uuid",
+            "type": "string"
+          },
+          "revision": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Revision",
+            "type": "string"
+          },
+          "context_revision": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Context Revision",
+            "type": "string"
+          },
+          "attribution_revision": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Attribution Revision",
+            "type": "string"
+          },
+          "analysis_revision": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Analysis Revision",
+            "type": "string"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "bills": {
+            "items": {
+              "$ref": "#/components/schemas/BillRef"
+            },
+            "title": "Bills",
+            "type": "array"
+          },
+          "public": {
+            "const": false,
+            "default": false,
+            "title": "Public",
+            "type": "boolean"
+          },
+          "editorial_status": {
+            "const": "reviewed",
+            "default": "reviewed",
+            "title": "Editorial Status",
+            "type": "string"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/DisplayRecord"
+            },
+            "title": "Records",
+            "type": "array"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          }
+        },
+        "required": [
+          "asset_uuid",
+          "revision",
+          "context_revision",
+          "attribution_revision",
+          "analysis_revision",
+          "section",
+          "bills",
+          "public",
+          "editorial_status",
+          "records",
+          "points",
+          "evidence"
+        ],
+        "title": "AnalysisPage",
+        "type": "object"
+      },
       "MeetingInfo": {
         "properties": {
           "meeting_key": {
@@ -819,26 +1246,6 @@
         "title": "CompactPage",
         "type": "object"
       },
-      "BillRef": {
-        "properties": {
-          "session_id": {
-            "exclusiveMinimum": 0,
-            "title": "Session Id",
-            "type": "integer"
-          },
-          "bill_id": {
-            "exclusiveMinimum": 0,
-            "title": "Bill Id",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "session_id",
-          "bill_id"
-        ],
-        "title": "BillRef",
-        "type": "object"
-      },
       "Section": {
         "properties": {
           "id": {
@@ -1589,6 +1996,196 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Sections"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged representation"
+          },
+          "400": {
+            "description": "Invalid parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer token required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or out of scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Read only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Pending or stale context",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Unavailable or corrupt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/recordings/{asset_uuid}/analysis": {
+      "get": {
+        "operationId": "recordingAnalysis",
+        "description": "Latest approved private analysis only. Pin revision with section or any other pin, and context_revision with section. Restart after 409 analysis_changed.",
+        "parameters": [
+          {
+            "name": "asset_uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "section",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "context_revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "analysis_revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private response",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisPage"
                 }
               }
             }

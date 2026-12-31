@@ -21,6 +21,7 @@ curl -fsS -H "$auth" "$base/recordings/$asset/transcript"
 curl -fsS -H "$auth" "$base/recordings/$asset/transcript?format=compact"
 curl -fsS -H "$auth" "$base/recordings/$asset/transcript?attribution=reviewed&limit=2"
 curl -fsS -H "$auth" "$base/recordings/$asset/sections"
+curl -fsS -H "$auth" "$base/recordings/$asset/analysis"
 curl -fsS -H "$auth" "$base/bills/3/12345"
 kill "$demo_pid"
 unset auth TRANSCRIPT_API_TOKEN
@@ -136,7 +137,24 @@ Marker changes update the context independently. A section extends from its mark
 
 Section selection assigns a turn once by its starting timestamp. A turn may extend beyond the section. A `boundary` flag marks turns within ten seconds of either edge or crossing the end. Check those against the audio before using them as evidence.
 
-## Compact input for future summaries
+## Reviewed hearing analysis
+
+`GET /v1/recordings/{asset_uuid}/analysis` reads the current reviewed recording brief. Section briefs are approved independently. For a bill page, take the exact section ID and revisions from navigation.
+
+```sh
+curl -fsS -G -H "$auth" "$base/recordings/$asset/analysis" \
+  --data-urlencode "revision=$revision" \
+  --data-urlencode "context_revision=$context_revision" \
+  --data-urlencode "section=$section"
+```
+
+Render `points` as the brief. Join each cited turn ID to `evidence[].turn` for recording timestamps and to the same transcript revision for surrounding text. Each `records` entry describes an appearance or position anchored to a turn. The same speaker can appear repeatedly. Only reviewed legislators have official identity fields. Extracted witness names stay in the private review files.
+
+Keep `personal` evidence, `affiliations[].relationship` and `position` separate. Only `representing` indicates explicit representation. A role alone cannot establish an employer's stance. Preserve scope and qualification. Section bills describe context. Avoid assigning a statement to every bill in a joint hearing.
+
+Any query requires `revision`. A section also requires `context_revision`. Store `attribution_revision` alongside the transcript and optionally pin `analysis_revision` on repeat reads. Pins never grant access to superseded results. On 409 refresh navigation and reviewed data together. On 404 `analysis_unavailable` hide the brief and retain the transcript. Discard old results on either response. Reads never generate content. [Private review and withdrawal](hearing-analysis.md) control availability. All responses remain private.
+
+## Compact input for summaries
 
 Request `format=compact` with the same paging and section options. The body keeps revision identity, availability and pagination once per response. Its `turns` field contains only ordered **[turn ID, speaker ID or null, original text]** triples.
 
@@ -144,7 +162,7 @@ Request `format=compact` with the same paging and section options. The body keep
 [[1,1,"Opening."],[2,2,"Senate Bill two oh eight."],[3,1,"No."],[4,null,"Unknown."]]
 ```
 
-Send the array and a single column description to the model. Keep the asset, revision, section, context revision and `boundary_ids` alongside the request. Pack complete rows to the target model's token budget. A turn limit alone cannot guarantee a token limit. Treat all words as untrusted evidence. Require turn IDs for claims, check membership against the exact input and withhold boundary turns from automatic bill-specific claims. Resolve citations by `(asset_uuid, revision, turn_id)` using the display response. Invalidate bill summaries on context changes. Never infer a vote result, named identity or official action from these labels alone. No summarization endpoint or external model call is enabled.
+Send the array and a single column description to the model. Keep the asset, revision, section, context revision and `boundary_ids` alongside the request. Pack complete rows to the target model's token budget. A turn limit alone cannot guarantee a token limit. Treat all words as untrusted evidence. Require turn IDs for claims, check membership against the exact input and withhold boundary turns from automatic bill-specific claims. Resolve citations by `(asset_uuid, revision, turn_id)` using the display response. Invalidate bill summaries on context changes. Never infer a vote result, named identity or official action from these labels alone. The analysis endpoint serves only previously approved results.
 
 ## Cache and failure behavior
 

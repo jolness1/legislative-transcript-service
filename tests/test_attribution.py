@@ -56,7 +56,7 @@ def test_upgrade_v3(tmp_path):
     db.commit()
     db.close()
     db = connect(tmp_path)
-    assert db.execute("PRAGMA user_version").fetchone()[0] == 4
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 5
     assert db.execute("SELECT manifest FROM archive_audio").fetchone()[0] == "manifest"
     db.close()
 

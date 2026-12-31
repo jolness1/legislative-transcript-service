@@ -3,12 +3,21 @@
 import json
 from pathlib import Path
 
+from .analysis import AnalysisPage
 from .tracker import BillSections, CompactPage, Meetings, ReviewedPage, Sections, TranscriptPage
 
 
 def contract():
     schemas = {}
-    for model in (Meetings, TranscriptPage, ReviewedPage, CompactPage, Sections, BillSections):
+    for model in (
+        AnalysisPage,
+        Meetings,
+        TranscriptPage,
+        ReviewedPage,
+        CompactPage,
+        Sections,
+        BillSections,
+    ):
         schema = model.model_json_schema(
             mode="serialization", ref_template="#/components/schemas/{model}"
         )
@@ -28,6 +37,7 @@ def contract():
         "session_id": positive,
         "bill_id": positive,
         "revision": revision,
+        "analysis_revision": revision,
         "context_revision": revision,
         "attribution": text | {"enum": ["reviewed"]},
         "attribution_revision": revision,
@@ -120,6 +130,13 @@ def contract():
         ["asset_uuid", "revision"],
         [Sections],
         "Official navigation. Unknown timing has null bounds.",
+    )
+    route(
+        base + "analysis",
+        "recordingAnalysis",
+        ["asset_uuid", "revision", "section", "context_revision", "analysis_revision"],
+        [AnalysisPage],
+        "Latest approved private analysis only. Pin revision with section or any other pin, and context_revision with section. Restart after 409 analysis_changed.",
     )
     route(
         base + "transcript",

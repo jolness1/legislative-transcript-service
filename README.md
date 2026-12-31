@@ -2,7 +2,7 @@
 
 This service discovers Montana legislative recordings and uses validated archive audio with ElevenLabs Scribe v3 for canonical private transcripts. Official captions remain available as diagnostics. Discovery and API requests never initiate transcription. No scheduler or public release is enabled.
 
-[Capitol Tracker integration guide](docs/capitol-tracker.md) · [OpenAPI 3.1](docs/openapi.json)
+[Capitol Tracker integration guide](docs/capitol-tracker.md) · [OpenAPI 3.1](docs/openapi.json) · [Private testimony extraction and summaries](docs/hearing-analysis.md)
 
 ## Local setup
 

@@ -8,6 +8,7 @@ from uuid import uuid4
 import httpx
 import typer
 
+from .analysis_cli import app as analysis_app
 from .attribution_cli import app as attribution_app
 from .bench_cli import audio, benchmark
 from .canonical_cli import app as canonical_app
@@ -18,6 +19,7 @@ from .replay import replay as load_capture
 from .store import Queue, connect
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
+app.add_typer(analysis_app, name="analysis")
 app.add_typer(attribution_app, name="attribution")
 app.add_typer(audio, name="audio")
 app.add_typer(benchmark, name="benchmark")

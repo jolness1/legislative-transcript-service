@@ -167,5 +167,40 @@ def example(directory: Path, *, reviewed=False):
         pipeline.promote(db, s, ASSET)
         reconcile(db, s)
         if reviewed:
-            reviewed_example(db, s)
+            run, _ = reviewed_example(db, s)
+            example_analysis(db, s, run)
     return s
+
+
+def example_analysis(db, s, run):
+    from . import analysis
+    from .summaries import Reply
+
+    def fixture(req):
+        payload = (
+            {
+                "records": [
+                    {
+                        "anchor": 2,
+                        "observations": [
+                            {
+                                "kind": "uncertainty",
+                                "text": "A bill number was spoken without an explicit position.",
+                                "turns": [2],
+                            }
+                        ],
+                    }
+                ]
+            }
+            if req["stage"] == "extract"
+            else {
+                "points": [
+                    {"kind": "overview", "text": "Senate Bill 208 was mentioned.", "turns": [2]}
+                ]
+            }
+        )
+        return Reply(model="demo", output=json.dumps(payload))
+
+    plan = analysis.prepare(db, s, run)
+    identifier = analysis.stage(db, analysis.execute(plan, "demo", fixture))
+    analysis.decide(db, s, identifier, "demo", "approve")

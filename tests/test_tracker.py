@@ -186,6 +186,7 @@ def test_demo_and_openapi(tmp_path):
         for route, endpoint in [
             ("/v1/meetings", "/v1/meetings?date=" + DAY),
             ("/v1/meetings/{meeting_key}", "/v1/meetings/" + KEY),
+            ("/v1/recordings/{asset_uuid}/analysis", BASE + "/analysis"),
             ("/v1/recordings/{asset_uuid}/transcript", PATH),
             ("/v1/recordings/{asset_uuid}/transcript", PATH + "?format=compact"),
             ("/v1/recordings/{asset_uuid}/transcript", PATH + "?attribution=reviewed"),
@@ -316,7 +317,7 @@ def test_existing_caption_database_migration(tmp_path):
             (ASSET, "caption", AT, "complete", "verified", 1, 2, "hash"),
         )
     upgraded = connect(tmp_path)
-    assert upgraded.execute("PRAGMA user_version").fetchone()[0] == 4
+    assert upgraded.execute("PRAGMA user_version").fetchone()[0] == 5
     assert upgraded.execute("SELECT revision FROM transcript_revisions").fetchone()[0] == "caption"
     assert not upgraded.execute("SELECT * FROM canonical_heads").fetchall()
     upgraded.close()

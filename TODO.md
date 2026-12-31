@@ -26,7 +26,7 @@ Keep original text, audio times, word references and turn IDs immutable. Display
 
 - Saved 2025-01-10 HB 121 audio covers [125000,12123000) ms. Normalized timestamps already include the offset. 1,645 turns, 70 anonymous labels, 11 zero-width turns. Labels are not a person count. Baseline rules-2 proposed names on 431 turns. Senate floor SB 63 held-out sample has 13 turns and no baseline names.
 - Baseline run IDs are `cfc15e2a92e8def37aa50e4906faf6ddd33321b2b850e39e648415ff9104df08` and `0ccc631e4648f58557f94ecf0238839d4ed26a39d7213944d28a7ffa1adb83a9`. Private files live in .state/benchmark/attribution. Previous transcription flags do not establish speaker identity.
-- Keep new ASR jobs, vendor calls, voice identification, F7 LLM experiments and public release deferred. Summarization comes later. Preserve quote links and invalidate named derivatives on mapping changes.
+- Keep new ASR jobs, vendor calls, voice identification, F7 LLM experiments and public release deferred. The private [hearing analysis workflow](docs/hearing-analysis.md) supports offline extraction and summaries. Preserve quote links and invalidate named derivatives on mapping changes.
 
 ### Current replay · rules-4
 
@@ -35,6 +35,12 @@ See [offline replay instructions](docs/speaker-attribution.md#bundled-tracker-ha
 - Snapshot `bb8640e485532247447b60deb97ad050bd7eff9e1a39b3d2f45866b2c8e6cf63`.
 - Judiciary `2e0a16fcaf296725b656be875527a7eb7118a12e254100eccb0313e9b5649663`. Compared with rules-3, correct names increased from 30 to 94 on 177 labeled turns. Proposed names decreased from 431 to 386 across the full hearing. The 13 organization exchanges have no independent affiliation scores.
 - Senate `7bbb7d9c7c13a258377bf90e2cd10dea66d5a9cbec3362be38946bbb53744dee`. One recognition lead and no proposals. No independent labels.
+
+## Hearing analysis
+
+- [x] Replay a 45-turn HB 121 sample with assistant-authored replies and check audio citations. Keep speaker review separate. Only verified legislator mappings can supply official names and IDs.
+- [ ] Run an automatic model on the same sample. Check representation versus employment, personal testimony, conditional positions and amendments against the audio. Speaker labels alone cannot score these fields.
+- [ ] If the sample holds up, compare the full section with an ordinary short hearing before enabling routine use. Keep drafts private and require editorial approval for Tracker reads.
 
 ## After Capitol Tracker deploys
 

@@ -9,7 +9,7 @@ from datetime import date
 from http import HTTPStatus
 from urllib.parse import parse_qsl
 
-from . import tracker
+from . import analysis, tracker
 from .store import digest
 from .tracker import Problem
 
@@ -39,11 +39,29 @@ def dispatch(db, settings, path, query):
         if q:
             raise Problem(400, "invalid_query")
         return tracker.bill_sections(db, settings, int(m[1]), int(m[2]))
-    if m := re.fullmatch(r"/v1/recordings/([^/]+)/(transcript|sections)", path):
+    if m := re.fullmatch(r"/v1/recordings/([^/]+)/(transcript|sections|analysis)", path):
         asset = m[1]
         for k in ("revision", "context_revision", "attribution_revision"):
             if k in q and not re.fullmatch("[a-f0-9]{64}", q[k]):
                 raise Problem(400, "invalid_revision")
+        if m[2] == "analysis":
+            if q.keys() - {"revision", "section", "analysis_revision", "context_revision"}:
+                raise Problem(400, "invalid_query")
+            if "analysis_revision" in q and not re.fullmatch(
+                "[a-f0-9]{64}", q["analysis_revision"]
+            ):
+                raise Problem(400, "invalid_revision")
+            if ("section" in q and "context_revision" not in q) or (q and "revision" not in q):
+                raise Problem(400, "pin_revisions")
+            return analysis.read(
+                db,
+                settings,
+                asset,
+                q.get("revision"),
+                q.get("section"),
+                q.get("context_revision"),
+                q.get("analysis_revision"),
+            )
         if m[2] == "sections":
             if q.keys() - {"revision"}:
                 raise Problem(400, "invalid_query")
