@@ -2,7 +2,37 @@
 
 Run from the repository root. Only an explicit HTTPS sync contacts Tracker. No transcription, external scripts, scheduler or API writes are involved. Keep every worksheet, report and downloaded JSON under ignored `.state/`. The generated HTML opens directly with the audio in place. Never distribute these files. The templates in src are not runnable worksheets.
 
-## Existing hearing
+## Bundled Tracker handoff
+
+Use this path for the current owner checkpoint. The directory is a private local input. Only the schema, synthetic reference bytes and invalid cases belong in version control. The site is offline. Keep the historical snapshot pinned even after deployment.
+
+```sh
+mm() { uv run --locked meeting-media attribution "$@"; }
+dir=.state/benchmark/attribution
+snap=$(mm sync --benchmark --session 2 --local reference-v1-handoff)
+run=$(mm propose --benchmark --snapshot "$snap" --meeting-file reference-v1-handoff/meeting-97.json)
+floor=$(mm propose --benchmark --floor --snapshot "$snap")
+old=cfc15e2a92e8def37aa50e4906faf6ddd33321b2b850e39e648415ff9104df08
+old_floor=0ccc631e4648f58557f94ecf0238839d4ed26a39d7213944d28a7ffa1adb83a9
+for id in "$run" "$floor"; do
+  mm worksheet "$id" --benchmark
+  mm worksheet "$id" --benchmark --assisted
+done
+mm report "$run" --benchmark --compare-to "$old" --output "$dir/$run-comparison.json"
+mm report "$floor" --benchmark --compare-to "$old_floor" --output "$dir/$floor-comparison.json"
+```
+
+Comparison requires the earlier frozen runs in the same private ledger. Omit --compare-to and choose another output path on a fresh machine. The meeting supplement binds hearing 154 to HB 121 by session and ID. Its estimated bounds come from the selected clip. No meeting supplement applies to the floor sample. The roster includes session-wide leads even for people outside this committee. A matching observed role carries no proof of attendance. Observed-only identities remain ineligible for private API display.
+
+Open the printed independent page first. Early, Middle and Late play short samples. Click a numbered turn to hear it in full before labeling. Save each recording's progress separately. After independent listening, open the assisted page. The quick buttons cover the whole cluster. Use checkboxes and the form for subsets. Review spelling previews an individual name change. It does not assign a speaker. Accepted spelling edits appear after import in the private report and a newly generated assisted worksheet. They do not alter API text. If an HTML template changes, the command prints a new filename to preserve the older page.
+
+For example, save the hearing labels as independent-labels.json under the directory above. Compare identical labeled turns with the old run.
+
+```sh
+mm report "$run" --benchmark --compare-to "$old" --labels "$dir/independent-labels.json" --output "$dir/$run-labeled.json"
+```
+
+## Optional replay without reference data
 
 ```sh
 mm() { uv run --locked meeting-media attribution "$@"; }
@@ -22,7 +52,7 @@ Open independent.html first. Use Early, Middle and Late, or play individual numb
 {"version":1,"run":"<run hash>","labels":[{"turn":1,"person":"P1","kind":"legislator","name":"Alex Example"},{"turn":2,"person":"P2"}]}
 ```
 
-Use a typed identity such as `legislator:3:101` in the optional identity field when independently established. For another frozen run, check identical asset, revision, normalized digest and turn ranges before copying labels to a new file with that run hash. Never treat ASR labels, caption corrections or selected highlights as independent names.
+Use a typed identity such as `legislator:3:101` in the optional identity field when independently established. The comparison command accepts independent labels from either run after checking the asset, revision, normalized digest and segmentation in memory. The original file stays untouched. Never treat ASR labels, caption corrections or selected highlights as independent names.
 
 ```sh
 dir=.state/benchmark/attribution
@@ -67,4 +97,4 @@ run=$(mm propose --benchmark --snapshot "$snapshot")
 mm worksheet "$run" --benchmark
 ```
 
-Only effective terms can qualify for legislator display. Observed membership applies on its Montana observation day. Interim records require explicit legislature and nonstanding membership with a pinned snapshot. Committee roles and sponsorship can rank leads. Recognition needs a compatible reply and self-identification. Local witnesses require an introduction and matching spelling for a proposal. These English-language rules miss indirect introductions and cannot guarantee detection of shared microphones. Review conflicting spans manually. No rule verifies a name.
+Only effective terms can qualify for legislator display. Observed session membership supplies weak review context. Observed interim membership applies only on its Montana observation day. Interim records require explicit legislature and nonstanding membership with a pinned snapshot. Committee roles and sponsorship can rank leads. Recognition needs a compatible reply and self-identification. Local witnesses require an introduction and matching spelling for a proposal. These English-language rules miss indirect introductions and cannot guarantee detection of shared microphones. Review conflicting spans manually. No rule verifies a name.

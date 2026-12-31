@@ -320,3 +320,5 @@ uv run --locked meeting-media benchmark highlights --annotations "$HOME/Download
 The report recovers each provider, original words and recording timestamps from the matching job. Corrections stay separate from the original transcripts and are excluded from diagnostics.zip.
 
 [Private speaker attribution](docs/speaker-attribution.md) covers reference snapshots, independent listening, assisted decisions, evaluation and versioned mappings.
+
+[Working checklist](TODO.md) tracks the current speaker review, offline benchmarks and deployment decisions.
