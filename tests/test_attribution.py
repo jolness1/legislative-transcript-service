@@ -161,12 +161,10 @@ def test_replacement_and_namesake(env):
         == "legislator:3:102"
     )
     rows[1]["name"] = "Keri Seekins-Crow"
-    assert (
-        rules.infer(sample(env[2], (1, "I'm Carrie Sieckenskrow.")), p)["groups"][0]["variants"][
-            "recognition"
-        ]["identity"]
-        is None
-    )
+    v = rules.infer(sample(env[2], (1, "I'm Carrie Sieckenskrow.")), p)["groups"][0]["variants"][
+        "recognition"
+    ]
+    assert v["identity"] is None and v["alternatives"][0]["identity"] == "legislator:3:102"
 
 
 @pytest.mark.parametrize(
@@ -298,3 +296,27 @@ def test_review(env):
     a.revoke(db, first, "withdraw")
     with pytest.raises(ValueError):
         a.activate(db, run, 1)
+
+
+def test_chamber_quotation_mixed_and_rejection(env):
+    db, _, src, p = env
+    data = sample(
+        src,
+        (1, "Senator Example."),
+        (2, "Thank you, Mr. Chair. My name is Alex Example."),
+        (3, "I am Ann Kay. I'm Bob Smith."),
+        (4, 'She said "I support the bill."'),
+    )
+    out = rules.infer(data, p)
+    assert out["mixed"] == [3]
+    assert out["groups"][1]["variants"]["recognition"]["status"] == "ambiguous"
+    assert not any(e["type"] == "testimony" and e["turn"] == 4 for e in out["events"])
+    run = a.propose(db, data, clock=NOW)
+    edit = {"action": "correct", "identity": ALEX, "turns": [3]}
+    with pytest.raises(ValueError, match="mixed turn"):
+        a.submit(db, batch(run, 0, edit))
+    reject = batch(run, 0, edit | {"action": "reject", "turns": [2]})
+    with pytest.raises(ValueError, match="duplicate"):
+        a.submit(db, reject.replace('"version": 1', '"version": 1, "version": 1'))
+    a.submit(db, reject)
+    assert a.mapping(data, out, a.history(db, run))[1]["identity"] is None

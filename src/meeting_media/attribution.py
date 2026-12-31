@@ -11,9 +11,10 @@ from .ingest import fingerprint
 from .montana import MOUNTAIN
 from .references import instant, require
 
-VERSION = "rules-1"
+VERSION = "rules-2"
 LEVELS = ("names", "district", "committee", "recognition")
-NAME = r"[A-Z][A-Za-z'’.-]*(?:[ \t]+[A-Z][A-Za-z'’.-]*){0,3}"
+PART = r"(?:[A-Z]\.|[A-Z][A-Za-z'’-]*)"
+NAME = PART + r"(?:[ \t]+" + PART + r"){0,3}"
 INTRO = re.compile(
     r"(?i:\b(?:my name(?: is|'s|’s)|I am|I'm|I’m|this is)\s+(?:(?:rep\.?|representative|senator|sen\.?)\s+)?)("
     + NAME
@@ -61,6 +62,16 @@ STOP = {
 
 def norm(s):
     return re.sub("[^a-z]", "", unicodedata.normalize("NFKD", s.casefold()))
+
+
+def similar(a, b):
+    # A consonant key retrieves weak leads only. Never use it for verification.
+    def consonants(n):
+        n = re.sub("ck|c|q", "k", n)
+        return re.sub(r"(.)\1+", r"\1", re.sub("[aeiouywh]", "", n))
+
+    key = consonants(a)
+    return SequenceMatcher(None, a, b).ratio() >= 0.72 or (len(key) >= 5 and key == consonants(b))
 
 
 def person_name(s):
@@ -199,7 +210,7 @@ def testimony(text):
             capacity = "organization"
             org = match[1]
     stance = "unknown"
-    if not re.search(
+    if not QUOTED.search(text) and not re.search(
         r"\b(?:not|never|don't|don’t|doesn't|no|opponents|proponents|against us)\b",
         text,
         re.IGNORECASE,
@@ -240,6 +251,7 @@ def extract(source):
     previous = None
     last_occ = None
     chair = None
+    last_end = None
     for t in source["turns"]:
         text = t["text"]
         who = t["speaker"]
@@ -250,11 +262,12 @@ def extract(source):
             reset
             or quoted
             or occ != last_occ
-            or (previous and not 0 <= t["start_ms"] - previous["end_ms"] <= 4000)
+            or (last_end is not None and not 0 <= t["start_ms"] - last_end <= 4000)
         ):
             previous = None
             chair = None
         last_occ = occ
+        last_end = t["end_ms"]
 
         def emit(
             kind, value, target=None, polarity="support", turn=t, occurrence_id=occ, bill_id=bill
@@ -305,7 +318,7 @@ def extract(source):
         names = []
         for match in INTRO.finditer(text):
             name = person_name(match[1])
-            if len(name.split()) >= 2:
+            if len(name.split()) >= 2 and not SPELL.fullmatch(name):
                 names.append(name)
                 emit("self", name)
         spell = [m[0] for m in SPELL.finditer(text)]
@@ -330,6 +343,10 @@ def extract(source):
                 )
             ):
                 previous = emit("recognition", name)
+                title = match[0].split()[0].lower()
+                previous["chamber"] = (
+                    "S" if title.startswith("sen") else "H" if title.startswith("rep") else None
+                )
             else:
                 emit("address" if not before else "mention", name, polarity="neutral")
         if re.search(r"(?i)\b(madam|mr\.?|mister) chair", text):
@@ -351,11 +368,7 @@ def rank(evidence, people, bills, level):
     for key, p in people.items():
         names = {norm(n) for n in [p["name"], *p["aliases"]]}
         exact = [e for e in selfs if norm(e["value"]) in names]
-        fuzzy = [
-            e
-            for e in selfs
-            if any(SequenceMatcher(None, norm(e["value"]), n).ratio() >= 0.72 for n in names)
-        ]
+        fuzzy = [e for e in selfs if any(similar(norm(e["value"]), n) for n in names)]
         rec = [
             e
             for e in recognized
@@ -382,6 +395,11 @@ def rank(evidence, people, bills, level):
             if rec:
                 features["recognition"] = 3
                 support += rec
+                contrary.extend(
+                    e
+                    for e in rec
+                    if p["chamber"] and e.get("chamber") and e["chamber"] != p["chamber"]
+                )
             if p["kind"] == "legislator":
                 for e in evidence:
                     b = bills.get(e["bill_id"])
@@ -446,10 +464,7 @@ def infer(source, pair=None, stale=None, prior=None):
             for key, p in people.items()
             if any(
                 k == norm(p["name"].split()[-1])
-                or any(
-                    SequenceMatcher(None, k, norm(n)).ratio() >= 0.72
-                    for n in [p["name"], *p["aliases"]]
-                )
+                or any(similar(k, norm(n)) for n in [p["name"], *p["aliases"]])
                 for k in keys
             )
         }
@@ -476,7 +491,7 @@ def infer(source, pair=None, stale=None, prior=None):
         candidates = {}
         for stage, level in enumerate(LEVELS):
             choices = rank(facts, pool, bills, stage)
-            if names and not choices and not conflicts:
+            if names and not choices and not conflicts and speaker is not None:
                 spell = [
                     e
                     for e in facts

@@ -2,6 +2,7 @@
 
 import json
 import os
+import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
 
@@ -23,10 +24,14 @@ def database(ctx, benchmark):
         with closing(connect(root)) as db:
             yield db
     except ValidationError as exc:
-        raise typer.BadParameter(str(exc.errors(include_input=False))) from None
+        raise typer.BadParameter(
+            f"invalid private file ({exc.error_count()} validation errors)"
+        ) from None
     except Problem as exc:
         raise typer.BadParameter(exc.code) from None
-    except (ValueError, TypeError, KeyError, OSError) as exc:
+    except (TypeError, KeyError, IndexError, sqlite3.Error, UnicodeError) as exc:
+        raise typer.BadParameter(f"invalid private data ({type(exc).__name__})") from None
+    except (ValueError, OSError) as exc:
         raise typer.BadParameter(str(exc)) from None
 
 

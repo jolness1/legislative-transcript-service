@@ -284,6 +284,11 @@ def decisions(rows):
 
 
 def submit(db, raw):
+    # Pydantic alone would silently keep the last duplicate JSON key.
+    parsed = references.parse(raw.encode() if isinstance(raw, str) else raw)
+    require(
+        isinstance(parsed, dict) and type(parsed.get("version")) is int, "invalid review version"
+    )
     batch = Batch.model_validate_json(raw)
     with db:
         db.execute("BEGIN IMMEDIATE")
@@ -373,7 +378,9 @@ def submit(db, raw):
                         g["variants"]["recognition"]["identity"] == edit.identity,
                         "confirm requires a proposal",
                     )
-                if g["conflict"] or g["speaker"] is None:
+                if g["speaker"] is None:
+                    require(len(edit.turns) == 1, "review unclustered turns individually")
+                elif g["conflict"]:
                     require(
                         edit.action == "split" and set(edit.turns) < set(g["turns"]),
                         "split conflicting clusters first",
