@@ -45,6 +45,8 @@ def dispatch(db, settings, path, query):
             if k in q and not re.fullmatch("[a-f0-9]{64}", q[k]):
                 raise Problem(400, "invalid_revision")
         if m[2] == "analysis":
+            if settings.environment == "production":
+                raise Problem(404, "not_found")
             if q.keys() - {"revision", "section", "analysis_revision", "context_revision"}:
                 raise Problem(400, "invalid_query")
             if "analysis_revision" in q and not re.fullmatch(

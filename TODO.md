@@ -8,7 +8,9 @@ Capitol Tracker's backend will query our private read-only transcript API on dem
 
 Keep original text, audio times, word references and turn IDs immutable. Display copies can format spoken bill numbers. Compact v1 stays anonymous for later LLM summaries. Default display stays anonymous too. Private `attribution=reviewed` display is opt-in, with a recording-wide attribution revision. Join by asset, transcript revision and turn ID. Split speaker numbers may differ. Verification and release are separate decisions. Staff and witness identities stay private. No public endpoint.
 
-## Tonight's scope · private transcript reads
+## Private transcript reads
+
+See [rollout plan](plan.md) and [production runbook](docs/production.md). Gunicorn, the production route restriction, local Tracker client acceptance, synthetic restore and benchmark passed locally. Linux service setup and live checks remain.
 
 Ship the transcript API independently of reference refresh, attribution review and summaries. Tracker can start with anonymous display. The [Tracker guide](docs/capitol-tracker.md) includes a runnable demo and [OpenAPI](docs/openapi.json) describes the routes. The demo uses fictional data.
 
