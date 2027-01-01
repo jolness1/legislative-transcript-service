@@ -84,8 +84,15 @@ def summarize(window: Window, provider: Provider):
         return None, None
     context = window.model_dump(mode="json")
     context["cues"] = [{"id": c.cue_id, "text": c.text} for c in window.cues]
+    if window.selection == "asr_audio":
+        context["columns"] = ["cue_id", "speaker", "text"]
+        context["cues"] = [
+            [c.cue_id, c.speaker.cluster_id if c.speaker else None, c.text] for c in window.cues
+        ]
     started = datetime.now(UTC)
-    reply = provider.generate(PROMPT, json.dumps(context, ensure_ascii=False))
+    reply = provider.generate(
+        PROMPT, json.dumps(context, ensure_ascii=False, separators=(",", ":"))
+    )
     draft = Draft.model_validate_json(reply.output)
     bills = {b.bill_id for b in window.bill_refs}
     claims = []
@@ -131,3 +138,53 @@ def summarize(window: Window, provider: Provider):
         review_status="not_reviewed",
         created_at=started,
     ), audit
+
+
+def audio_window(doc, revision, first=1, last=None):
+    """Build an unreviewed meeting window by inclusive revision-local turn IDs."""
+    from .models import SourceRef, Speaker
+
+    if fingerprint(doc.model_dump(mode="json")) != revision:
+        raise ValueError("revision mismatch")
+    if last is None:
+        last = len(doc.turns)
+    if not 1 <= first <= last <= len(doc.turns):
+        raise ValueError("invalid turn range")
+    cues = []
+    for t in doc.turns[first - 1 : last]:
+        speaker = (
+            Speaker(
+                cluster_id=str(t.speaker),
+                name=None,
+                attribution_status="unknown",
+                method="diarization",
+                evidence=[],
+            )
+            if t.speaker
+            else None
+        )
+        cues.append(
+            Cue(
+                cue_id=str(t.id),
+                start_ms=t.start_ms,
+                end_ms=t.end_ms,
+                text=t.text,
+                speaker=speaker,
+                source_refs=[
+                    SourceRef(
+                        blob_sha256=doc.asr.normalized_hash,
+                        cue_index=t.first_word,
+                        identifier=f"units[{t.first_word}:{t.first_word + t.word_count}]",
+                    )
+                ],
+            )
+        )
+    return Window(
+        recording_key=doc.recording_key,
+        transcript_revision=revision,
+        selection="asr_audio",
+        start_ms=cues[0].start_ms,
+        end_ms=max(c.end_ms for c in cues),
+        bill_refs=[],
+        cues=cues,
+    )

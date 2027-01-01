@@ -183,6 +183,15 @@ def reconcile(db, root, links, markers):
         write(
             folder / "current.json", canonical({"revision": key, "markers": len(events)}).encode()
         )
+        # Snapshot marker evidence independently of either transcript source.
+        marker_key = fingerprint(events)
+        identity = (meeting["key"], link["id"], asset, marker_key)
+        with db:
+            db.execute(
+                "INSERT OR IGNORE INTO marker_snapshots VALUES(?,?,?,?,?)",
+                (*identity, canonical(events)),
+            )
+            db.execute("INSERT OR REPLACE INTO marker_heads VALUES(?,?,?,?)", identity)
         results.append(payload)
     return results
 

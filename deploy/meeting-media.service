@@ -1,0 +1,26 @@
+[Unit]
+Description=Private Capitol Tracker transcript reads
+RequiresMountsFor=/srv/meeting-media/.state/production
+AssertPathIsMountPoint=/srv/meeting-media/.state/production
+
+[Service]
+User=media-api
+Group=media-read
+WorkingDirectory=/srv/meeting-media
+EnvironmentFile=/etc/meeting-media/api.env
+ExecStart=/opt/meeting-media/current/.venv/bin/gunicorn --no-control-socket --bind 127.0.0.1:8765 --workers 2 --timeout 60 meeting_media.production:create_app()
+Restart=on-failure
+RestartSec=5
+UMask=0007
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/srv/meeting-media/.state/production
+ReadOnlyPaths=/srv/meeting-media/.state/production/media.sqlite
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

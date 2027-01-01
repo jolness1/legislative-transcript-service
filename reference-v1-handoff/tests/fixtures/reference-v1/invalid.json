@@ -1,0 +1,12 @@
+[
+  {"path":["manifest","schema_version"],"value":2},
+  {"path":["manifest","session_id"],"value":2},
+  {"path":["roster","legislature_id"],"value":4},
+  {"path":["roster","legislators",0,"id"],"value":9007199254740992},
+  {"path":["roster","legislators",0,"terms",0,"end"],"value":"2027-01-03"},
+  {"path":["roster","memberships",0,"committee_id"],"value":99},
+  {"path":["roster","staff_memberships",0,"staff_id"],"value":102},
+  {"path":["bills","bills",0,"carrier_id"],"value":99},
+  {"path":["bills","bills",0,"number"],"value":0},
+  {"path":["manifest","bills","sha256"],"value":"0000000000000000000000000000000000000000000000000000000000000000"}
+]

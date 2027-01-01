@@ -2,7 +2,12 @@
 name = "meeting-media"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["httpx>=0.28,<1","pydantic>=2.10,<3","typer>=0.16,<1"]
+dependencies = [
+    "gunicorn>=27,<30",
+    "httpx>=0.28,<1",
+    "pydantic>=2.10,<3",
+    "typer>=0.16,<1",
+]
 
 [project.scripts]
 meeting-media = "meeting_media.cli:app"

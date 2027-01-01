@@ -246,6 +246,81 @@ class MeetingManifest(Versioned):
     status: str
 
 
+Hash = Annotated[str, Field(pattern="^[a-f0-9]{64}$")]
+
+
+class AudioManifest(Versioned):
+    asset_uuid: UUID
+    item_uuid: UUID
+    audio_hash: Hash
+    manifest_revision: Hash
+    duration_ms: PositiveInt
+    channels: PositiveInt
+    coverage: Literal["complete"]
+    timeline_status: Alignment
+
+
+class ASRJob(Versioned):
+    job: Hash
+    provider: str
+    model: str
+    config_hash: Hash
+    raw_hash: Hash
+    normalized_hash: Hash
+    provider_id: str | None
+    completed_at: Instant
+
+
+class AttributionEvidence(BaseModel):
+    speaker_id: PositiveInt
+    cluster_id: str
+    name: str | None = None
+    status: Literal["unknown", "verified"] = "unknown"
+    evidence: list[str] = Field(default_factory=list)
+
+
+class AudioTurn(Interval):
+    id: PositiveInt
+    speaker: PositiveInt | None
+    start_ms: Milliseconds
+    end_ms: Milliseconds
+    text: str = Field(min_length=1)
+    first_word: NonNegativeInt
+    word_count: PositiveInt
+
+
+class TranscriptRevision(Versioned):
+    recording_key: str
+    source_kind: Literal["asr_audio"] = "asr_audio"
+    audio: AudioManifest
+    asr: ASRJob
+    language: Literal["en"] = "en"
+    editorial_status: Literal["unreviewed"] = "unreviewed"
+    speech_coverage: Literal["unverified"] = "unverified"
+    public: Literal[False] = False
+    speakers: list[AttributionEvidence]
+    turns: list[AudioTurn] = Field(min_length=1)
+    gaps: list[Interval]
+
+    @model_validator(mode="after")
+    def consistent_audio(self):
+        labels = {s.speaker_id for s in self.speakers}
+        cursor = 0
+        previous = 0
+        for i, t in enumerate(self.turns, 1):
+            if (
+                t.id != i
+                or t.first_word != cursor
+                or t.start_ms < previous
+                or t.end_ms > self.audio.duration_ms
+                or (t.speaker is not None and t.speaker not in labels)
+            ):
+                raise ValueError("invalid audio turn")
+            previous = t.start_ms
+            cursor += t.word_count
+        return self
+
+
 def schemas():
     return {
         model.__name__: model.model_json_schema()
@@ -259,6 +334,10 @@ def schemas():
             Summary,
             BillIndex,
             MeetingManifest,
+            AudioManifest,
+            ASRJob,
+            AttributionEvidence,
+            TranscriptRevision,
         )
     }
 

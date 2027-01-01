@@ -1,0 +1,550 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "oneOf": [
+    {
+      "$ref": "#/definitions/manifest"
+    },
+    {
+      "$ref": "#/definitions/roster"
+    },
+    {
+      "$ref": "#/definitions/bills"
+    }
+  ],
+  "definitions": {
+    "id": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "nullableId": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "nullableText": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "bound": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "instant": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "pointer": {
+      "type": "object",
+      "required": [
+        "sha256",
+        "observed_at"
+      ],
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "observed_at": {
+          "$ref": "#/definitions/instant"
+        }
+      }
+    },
+    "manifest": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "session_id",
+        "session_ordinal",
+        "legislature_id",
+        "legislature_ordinal",
+        "checked_at",
+        "roster",
+        "bills"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "session_id": {
+          "$ref": "#/definitions/id"
+        },
+        "session_ordinal": {
+          "$ref": "#/definitions/id"
+        },
+        "legislature_id": {
+          "$ref": "#/definitions/id"
+        },
+        "legislature_ordinal": {
+          "$ref": "#/definitions/id"
+        },
+        "checked_at": {
+          "$ref": "#/definitions/instant"
+        },
+        "roster": {
+          "$ref": "#/definitions/pointer"
+        },
+        "bills": {
+          "$ref": "#/definitions/pointer"
+        }
+      }
+    },
+    "term": {
+      "type": "object",
+      "required": [
+        "chamber",
+        "district",
+        "position",
+        "start",
+        "end",
+        "basis"
+      ],
+      "properties": {
+        "chamber": {
+          "enum": [
+            "H",
+            "S"
+          ]
+        },
+        "district": {
+          "$ref": "#/definitions/id"
+        },
+        "position": {
+          "$ref": "#/definitions/nullableText"
+        },
+        "start": {
+          "$ref": "#/definitions/bound"
+        },
+        "end": {
+          "$ref": "#/definitions/bound"
+        },
+        "basis": {
+          "enum": [
+            "observed",
+            "effective"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "basis": {
+            "const": "observed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "start": {
+            "type": "null"
+          },
+          "end": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    "legislator": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "aliases",
+        "profile_key",
+        "terms"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/id"
+        },
+        "name": {
+          "$ref": "#/definitions/text"
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/text"
+          }
+        },
+        "profile_key": {
+          "$ref": "#/definitions/nullableText"
+        },
+        "terms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/term"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      }
+    },
+    "committee": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "code",
+        "chamber"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/id"
+        },
+        "kind": {
+          "enum": [
+            "standing",
+            "nonstanding"
+          ]
+        },
+        "name": {
+          "$ref": "#/definitions/text"
+        },
+        "code": {
+          "$ref": "#/definitions/nullableText"
+        },
+        "chamber": {
+          "enum": [
+            "H",
+            "S",
+            null
+          ]
+        }
+      }
+    },
+    "membership": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "committee_id",
+        "role_code",
+        "start",
+        "end",
+        "basis",
+        "legislator_id"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/id"
+        },
+        "kind": {
+          "enum": [
+            "standing",
+            "nonstanding"
+          ]
+        },
+        "committee_id": {
+          "$ref": "#/definitions/id"
+        },
+        "role_code": {
+          "$ref": "#/definitions/nullableText"
+        },
+        "start": {
+          "$ref": "#/definitions/bound"
+        },
+        "end": {
+          "$ref": "#/definitions/bound"
+        },
+        "basis": {
+          "enum": [
+            "observed",
+            "effective"
+          ]
+        },
+        "legislator_id": {
+          "$ref": "#/definitions/id"
+        }
+      },
+      "if": {
+        "properties": {
+          "basis": {
+            "const": "observed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "start": {
+            "type": "null"
+          },
+          "end": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    "staff": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "title",
+        "start",
+        "end",
+        "basis"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/id"
+        },
+        "name": {
+          "$ref": "#/definitions/text"
+        },
+        "title": {
+          "$ref": "#/definitions/nullableText"
+        },
+        "start": {
+          "$ref": "#/definitions/bound"
+        },
+        "end": {
+          "$ref": "#/definitions/bound"
+        },
+        "basis": {
+          "enum": [
+            "observed",
+            "effective"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "basis": {
+            "const": "observed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "start": {
+            "type": "null"
+          },
+          "end": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    "staffMembership": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "committee_id",
+        "role_code",
+        "start",
+        "end",
+        "basis",
+        "staff_id"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/id"
+        },
+        "kind": {
+          "enum": [
+            "standing",
+            "nonstanding"
+          ]
+        },
+        "committee_id": {
+          "$ref": "#/definitions/id"
+        },
+        "role_code": {
+          "$ref": "#/definitions/nullableText"
+        },
+        "start": {
+          "$ref": "#/definitions/bound"
+        },
+        "end": {
+          "$ref": "#/definitions/bound"
+        },
+        "basis": {
+          "enum": [
+            "observed",
+            "effective"
+          ]
+        },
+        "staff_id": {
+          "$ref": "#/definitions/id"
+        }
+      },
+      "if": {
+        "properties": {
+          "basis": {
+            "const": "observed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "start": {
+            "type": "null"
+          },
+          "end": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    "coverage": {
+      "enum": [
+        "complete",
+        "partial",
+        "unavailable"
+      ]
+    },
+    "roster": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "session_id",
+        "legislature_id",
+        "legislators",
+        "committees",
+        "memberships",
+        "staff",
+        "staff_memberships",
+        "coverage"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "session_id": {
+          "$ref": "#/definitions/id"
+        },
+        "legislature_id": {
+          "$ref": "#/definitions/id"
+        },
+        "legislators": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/legislator"
+          }
+        },
+        "committees": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/committee"
+          }
+        },
+        "memberships": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/membership"
+          }
+        },
+        "staff": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/staff"
+          }
+        },
+        "staff_memberships": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/staffMembership"
+          }
+        },
+        "coverage": {
+          "type": "object",
+          "required": [
+            "standing",
+            "nonstanding",
+            "staff",
+            "leadership"
+          ],
+          "properties": {
+            "standing": {
+              "$ref": "#/definitions/coverage"
+            },
+            "nonstanding": {
+              "$ref": "#/definitions/coverage"
+            },
+            "staff": {
+              "$ref": "#/definitions/coverage"
+            },
+            "leadership": {
+              "$ref": "#/definitions/coverage"
+            }
+          }
+        }
+      }
+    },
+    "bill": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "number",
+        "sponsor_id",
+        "carrier_id",
+        "cosponsor_ids"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/id"
+        },
+        "type": {
+          "$ref": "#/definitions/text"
+        },
+        "number": {
+          "$ref": "#/definitions/nullableId"
+        },
+        "sponsor_id": {
+          "$ref": "#/definitions/nullableId"
+        },
+        "carrier_id": {
+          "$ref": "#/definitions/nullableId"
+        },
+        "cosponsor_ids": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/id"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "bills": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "session_id",
+        "bills"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "session_id": {
+          "$ref": "#/definitions/id"
+        },
+        "bills": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/bill"
+          }
+        }
+      }
+    }
+  }
+}

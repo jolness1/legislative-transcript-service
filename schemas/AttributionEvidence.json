@@ -1,0 +1,47 @@
+{
+  "properties": {
+    "speaker_id": {
+      "exclusiveMinimum": 0,
+      "title": "Speaker Id",
+      "type": "integer"
+    },
+    "cluster_id": {
+      "title": "Cluster Id",
+      "type": "string"
+    },
+    "name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Name"
+    },
+    "status": {
+      "default": "unknown",
+      "enum": [
+        "unknown",
+        "verified"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "evidence": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence",
+      "type": "array"
+    }
+  },
+  "required": [
+    "speaker_id",
+    "cluster_id"
+  ],
+  "title": "AttributionEvidence",
+  "type": "object"
+}
